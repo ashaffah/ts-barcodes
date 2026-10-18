@@ -37,6 +37,18 @@ const qr = QrCode.encode("https://example.com");
 console.log(qr.data.kind); // "matrix"
 ```
 
+### CommonJS
+
+The package ships both an ESM build (`import`) and a CommonJS build (`require`),
+each with its own type declarations.
+
+```js
+const { Ean13, QrCode } = require("@ashaffah/barcodes");
+
+const svg = QrCode.encode("https://example.com").toSVG();
+console.log(Ean13.encode("5901234123457").data.kind); // "linear"
+```
+
 ### Raw modules
 
 `Barcode.data` is a discriminated union you can render however you like:
