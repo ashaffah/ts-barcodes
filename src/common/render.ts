@@ -8,7 +8,10 @@ export interface SvgOptions {
   barWidth?: number;
   /** Pixels per module for 2-D symbols (default 4). */
   moduleSize?: number;
-  /** Quiet-zone width, in pixels, for linear barcodes (default 20). */
+  /**
+   * Quiet-zone width, in pixels, for linear barcodes (default 11 modules,
+   * the minimum for the left side of EAN-13).
+   */
   linearQuiet?: number;
   /** Quiet-zone width, in modules, for 2-D symbols (default 4). */
   matrixQuiet?: number;
@@ -18,10 +21,13 @@ export interface SvgOptions {
   background?: string;
 }
 
+/** Quiet zone of linear symbols, in modules. */
+const LINEAR_QUIET_MODULES = 11;
+
 const DEFAULTS = {
   barWidth: 2,
   moduleSize: 4,
-  linearQuiet: 20,
+  linearQuiet: LINEAR_QUIET_MODULES * 2,
   matrixQuiet: 4,
   foreground: "black",
   background: "white",
@@ -30,6 +36,7 @@ const DEFAULTS = {
 /** Render an encoded barcode as an SVG string. */
 export function toSVG(data: BarcodeData, options: SvgOptions = {}): string {
   const o = { ...DEFAULTS, ...options };
+  if (options.linearQuiet === undefined) o.linearQuiet = LINEAR_QUIET_MODULES * o.barWidth;
   return data.kind === "linear" ? renderLinear(data, o) : renderMatrix(data, o);
 }
 
@@ -37,8 +44,10 @@ function renderLinear(data: Extract<BarcodeData, { kind: "linear" }>, o: typeof 
   const { bars, height } = data;
   const bw = o.barWidth;
   const quiet = o.linearQuiet;
+  // `height` is in modules, like the bar widths.
+  const barHeight = height * bw;
   const totalWidth = bars.length * bw + 2 * quiet;
-  const totalHeight = height + 2 * quiet;
+  const totalHeight = barHeight + 2 * quiet;
 
   let s =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="${totalHeight}" ` +
@@ -52,7 +61,7 @@ function renderLinear(data: Extract<BarcodeData, { kind: "linear" }>, o: typeof 
       run++;
     } else if (run > 0) {
       const x = quiet + (i - run) * bw;
-      s += `<rect x="${x}" y="${quiet}" width="${run * bw}" height="${height}" fill="${o.foreground}"/>`;
+      s += `<rect x="${x}" y="${quiet}" width="${run * bw}" height="${barHeight}" fill="${o.foreground}"/>`;
       run = 0;
     }
   }

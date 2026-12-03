@@ -3,16 +3,31 @@
  *
  * Binary Shift high-level encoding (universal), Reed–Solomon over the Aztec
  * Galois fields and the standard bull's-eye / mode-message / spiral layout
- * (ISO/IEC 24778). Compact (1–4 layers) and full-range (1–12 layers) symbols.
+ * (ISO/IEC 24778). Compact (1–4 layers) and full-range (4–32 layers, up to
+ * 151×151 modules) symbols.
  */
 
 import { Barcode, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
+import {
+  type AiSegment,
+  GS,
+  encodeElementString,
+  parseParenthesized,
+} from "../gs1/element-string.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeAztec, decodeGs1Aztec, decodeGs1AztecImage, readAztec } from "./aztec-decode.js";
 
-const MAX_LAYERS_FULL = 12;
+const MAX_LAYERS_FULL = 32;
+/** Bits in a full-range 32-layer symbol: (112 + 16 × 32) × 32. */
+const MAX_BITS = 19_968;
+/** Side of a 32-layer symbol: 14 + 4 × 32 modules plus 9 reference grid lines. */
+const MAX_MATRIX = 151;
+/** Longest Binary Shift run: 31 + 2047 bytes (11-bit extended length). */
+const MAX_BINARY_SHIFT = 2078;
 
 // Word size (bits per codeword) indexed by layer count.
-const WORD_SIZE = [
+export const WORD_SIZE = [
   4, 6, 6, 8, 8, 8, 8, 8, 8, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 12, 12, 12, 12,
   12, 12, 12, 12, 12, 12,
 ];
@@ -87,11 +102,14 @@ class Bits {
     return this.bits.length;
   }
   pushBits(value: number, count: number): void {
-    for (let i = count - 1; i >= 0; i--) this.bits.push(((value >> i) & 1) === 1);
+    for (let i = count - 1; i >= 0; i--) {
+      if (this.bits.length >= MAX_BITS) throw EncodeError.dataTooLong();
+      this.bits.push(((value >> i) & 1) === 1);
+    }
   }
 }
 
-function totalBitsInLayer(layers: number, compact: boolean): number {
+export function totalBitsInLayer(layers: number, compact: boolean): number {
   return ((compact ? 88 : 112) + 16 * layers) * layers;
 }
 
@@ -202,122 +220,205 @@ function drawModeMessage(m: Grid, compact: boolean, size: number, mode: Bits): v
 export class Aztec {
   static readonly symbology = "Aztec Code";
 
-  /** Encode `input` into an Aztec Code symbol. */
+  /** Encode `input` (as UTF-8 bytes) into an Aztec Code symbol. */
   static encode(input: string): Barcode {
     const data = Array.from(new TextEncoder().encode(input));
     if (data.length === 0) throw EncodeError.invalidInput("Aztec input must not be empty");
-
-    // High-level: single Binary Shift run of the whole input (from UPPER).
+    // High-level: Binary Shift runs of the whole input (from UPPER).
     const bits = new Bits();
+    pushBinaryShift(bits, data);
+    return matrix(Aztec.symbology, encodeBits(bits));
+  }
+
+  /**
+   * Decode the data bytes of a compact or full-range symbol that fills the matrix or sits centred
+   * in it with an equal quiet zone on every side.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeAztec(input);
+  }
+
+  /** Find and decode an Aztec Code in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return readAztec(image);
+  }
+}
+
+/**
+ * Appends Binary Shift (B/S) runs of `data` to `bits`. Encoding is in UPPER
+ * mode before and after each run.
+ */
+function pushBinaryShift(bits: Bits, data: readonly number[]): void {
+  for (let start = 0; start < data.length; start += MAX_BINARY_SHIFT) {
+    const run = data.slice(start, start + MAX_BINARY_SHIFT);
     bits.pushBits(31, 5); // B/S latch
-    const count = data.length;
-    if (count <= 31) {
-      bits.pushBits(count, 5);
+    if (run.length <= 31) {
+      bits.pushBits(run.length, 5);
     } else {
       bits.pushBits(0, 5);
-      bits.pushBits(count - 31, 11);
+      bits.pushBits(run.length - 31, 11);
     }
-    for (const b of data) bits.pushBits(b, 8);
-
-    const eccBits = Math.floor((bits.len * 23) / 100) + 11; // ~23% ECC
-    const totalSizeBits = bits.len + eccBits;
-
-    let compact = true;
-    let layers = 0;
-    let wordSize = 0;
-    let totalBitsLayer = 0;
-    let stuffed = new Bits();
-    let found = false;
-    for (let i = 0; i <= MAX_LAYERS_FULL + 3; i++) {
-      compact = i <= 3;
-      layers = compact ? i + 1 : i;
-      if (!compact && layers > MAX_LAYERS_FULL) break;
-      totalBitsLayer = totalBitsInLayer(layers, compact);
-      if (totalSizeBits > totalBitsLayer) continue;
-      if (wordSize !== WORD_SIZE[layers]) {
-        wordSize = WORD_SIZE[layers];
-        stuffed = new Bits();
-        stuffBits(bits, wordSize, stuffed);
-      }
-      const usable = totalBitsLayer - (totalBitsLayer % wordSize);
-      if (compact && stuffed.len > wordSize * 64) continue;
-      if (stuffed.len + eccBits <= usable) {
-        found = true;
-        break;
-      }
-    }
-    if (!found) throw EncodeError.dataTooLong();
-
-    const message = new Bits();
-    generateCheckWords(stuffed, totalBitsLayer, wordSize, message);
-    const messageWords = Math.floor(stuffed.len / wordSize);
-    const mode = new Bits();
-    generateModeMessage(compact, layers, messageWords, mode);
-
-    const base = (compact ? 11 : 14) + layers * 4;
-    const amap = new Array<number>(67).fill(0);
-    let size: number;
-    if (compact) {
-      size = base;
-      for (let i = 0; i < base; i++) amap[i] = i;
-    } else {
-      size = base + 1 + 2 * Math.floor((Math.floor(base / 2) - 1) / 15);
-      const origCenter = Math.floor(base / 2);
-      const center = Math.floor(size / 2);
-      for (let i = 0; i < origCenter; i++) {
-        const newOffset = i + Math.floor(i / 15);
-        amap[origCenter - i - 1] = center - newOffset - 1;
-        amap[origCenter + i] = center + newOffset + 1;
-      }
-    }
-
-    const m: Grid = Array.from({ length: size }, () => new Array<boolean>(size).fill(false));
-    const mb = message.bits;
-
-    // Draw the data bits in the spiral.
-    let rowOffset = 0;
-    for (let i = 0; i < layers; i++) {
-      const rowSize = (layers - i) * 4 + (compact ? 9 : 12);
-      for (let j = 0; j < rowSize; j++) {
-        const columnOffset = j * 2;
-        for (let k = 0; k < 2; k++) {
-          if (mb[rowOffset + columnOffset + k]) setCell(m, amap[i * 2 + k], amap[i * 2 + j]);
-          if (mb[rowOffset + rowSize * 2 + columnOffset + k]) {
-            setCell(m, amap[i * 2 + j], amap[base - 1 - i * 2 - k]);
-          }
-          if (mb[rowOffset + rowSize * 4 + columnOffset + k]) {
-            setCell(m, amap[base - 1 - i * 2 - k], amap[base - 1 - i * 2 - j]);
-          }
-          if (mb[rowOffset + rowSize * 6 + columnOffset + k]) {
-            setCell(m, amap[base - 1 - i * 2 - j], amap[i * 2 + k]);
-          }
-        }
-      }
-      rowOffset += rowSize * 8;
-    }
-
-    drawModeMessage(m, compact, size, mode);
-    const half = Math.floor(size / 2);
-    if (compact) {
-      drawBullsEye(m, half, 5);
-    } else {
-      drawBullsEye(m, half, 7);
-      let i = 0;
-      let j = 0;
-      while (i < Math.floor(base / 2) - 1) {
-        for (let k = half & 1; k < size; k += 2) {
-          m[k][half - j] = true;
-          m[k][half + j] = true;
-          m[half - j][k] = true;
-          m[half + j][k] = true;
-        }
-        i += 15;
-        j += 16;
-      }
-    }
-
-    return matrix(Aztec.symbology, m);
+    for (const b of run) bits.pushBits(b, 8);
   }
+}
+
+/**
+ * Appends FNC1 from UPPER mode: P/S (punctuation shift, 0) then FLG(0)
+ * (punctuation code 0 with a 3-bit flag value 0), 13 zero bits in all.
+ */
+function pushFnc1(bits: Bits): void {
+  bits.pushBits(0, 5); // P/S
+  bits.pushBits(0, 5 + 3); // FLG(0)
+}
+
+export class Gs1Aztec {
+  static readonly symbology = "GS1 Aztec Code";
+
+  /**
+   * Encode parenthesized GS1 input such as `"(01)12345678901231(10)ABC123"`.
+   * The data starts with FNC1, written as FLG(0), and FLG(0) also follows
+   * every variable-length AI except the last, as Zint does. Each AI must be
+   * known, predefined-length AIs must have exactly their data length, and data
+   * must be printable ASCII.
+   */
+  static encode(input: string): Barcode {
+    return Gs1Aztec.encodeSegments(parseParenthesized(input.trim()));
+  }
+
+  /** Encode AI segments, with the same rules as {@link Gs1Aztec.encode}. */
+  static encodeSegments(segments: readonly AiSegment[]): Barcode {
+    const text = encodeElementString(segments);
+    // Every byte costs at least 8 bits, so a longer string cannot fit.
+    if (text.length > MAX_BITS / 8) throw EncodeError.dataTooLong();
+    const bits = new Bits();
+    pushFnc1(bits);
+    text.split(GS).forEach((part, i) => {
+      if (i > 0) pushFnc1(bits);
+      pushBinaryShift(
+        bits,
+        Array.from(part, (c) => c.charCodeAt(0)),
+      );
+    });
+    return matrix(Gs1Aztec.symbology, encodeBits(bits));
+  }
+
+  /**
+   * Decode the GS1 element string (separators as GS); an Aztec Code without FNC1 first is not GS1
+   * Aztec Code.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeGs1Aztec(input);
+  }
+
+  /** Find and decode a GS1 Aztec Code in a grayscale image. */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeGs1AztecImage(image);
+  }
+}
+
+/**
+ * Lays out the high-level data `bits` in the smallest symbol that fits: bit
+ * stuffing, Reed-Solomon check words, mode message and drawing.
+ */
+function encodeBits(bits: Bits): Grid {
+  const eccBits = Math.floor((bits.len * 23) / 100) + 11; // ~23% ECC
+  const totalSizeBits = bits.len + eccBits;
+
+  let compact = true;
+  let layers = 0;
+  let wordSize = 0;
+  let totalBitsLayer = 0;
+  let stuffed = new Bits();
+  let found = false;
+  for (let i = 0; i <= MAX_LAYERS_FULL + 3; i++) {
+    compact = i <= 3;
+    layers = compact ? i + 1 : i;
+    if (!compact && layers > MAX_LAYERS_FULL) break;
+    totalBitsLayer = totalBitsInLayer(layers, compact);
+    if (totalSizeBits > totalBitsLayer) continue;
+    if (wordSize !== WORD_SIZE[layers]) {
+      wordSize = WORD_SIZE[layers];
+      stuffed = new Bits();
+      stuffBits(bits, wordSize, stuffed);
+    }
+    const usable = totalBitsLayer - (totalBitsLayer % wordSize);
+    if (compact && stuffed.len > wordSize * 64) continue;
+    if (stuffed.len + eccBits <= usable) {
+      found = true;
+      break;
+    }
+  }
+  if (!found) throw EncodeError.dataTooLong();
+
+  const message = new Bits();
+  generateCheckWords(stuffed, totalBitsLayer, wordSize, message);
+  const messageWords = Math.floor(stuffed.len / wordSize);
+  const mode = new Bits();
+  generateModeMessage(compact, layers, messageWords, mode);
+
+  const base = (compact ? 11 : 14) + layers * 4;
+  const amap = new Array<number>(MAX_MATRIX).fill(0);
+  let size: number;
+  if (compact) {
+    size = base;
+    for (let i = 0; i < base; i++) amap[i] = i;
+  } else {
+    size = base + 1 + 2 * Math.floor((Math.floor(base / 2) - 1) / 15);
+    const origCenter = Math.floor(base / 2);
+    const center = Math.floor(size / 2);
+    for (let i = 0; i < origCenter; i++) {
+      const newOffset = i + Math.floor(i / 15);
+      amap[origCenter - i - 1] = center - newOffset - 1;
+      amap[origCenter + i] = center + newOffset + 1;
+    }
+  }
+
+  const m: Grid = Array.from({ length: size }, () => new Array<boolean>(size).fill(false));
+  const mb = message.bits;
+
+  // Draw the data bits in the spiral.
+  let rowOffset = 0;
+  for (let i = 0; i < layers; i++) {
+    const rowSize = (layers - i) * 4 + (compact ? 9 : 12);
+    for (let j = 0; j < rowSize; j++) {
+      const columnOffset = j * 2;
+      for (let k = 0; k < 2; k++) {
+        if (mb[rowOffset + columnOffset + k]) setCell(m, amap[i * 2 + k], amap[i * 2 + j]);
+        if (mb[rowOffset + rowSize * 2 + columnOffset + k]) {
+          setCell(m, amap[i * 2 + j], amap[base - 1 - i * 2 - k]);
+        }
+        if (mb[rowOffset + rowSize * 4 + columnOffset + k]) {
+          setCell(m, amap[base - 1 - i * 2 - k], amap[base - 1 - i * 2 - j]);
+        }
+        if (mb[rowOffset + rowSize * 6 + columnOffset + k]) {
+          setCell(m, amap[base - 1 - i * 2 - j], amap[i * 2 + k]);
+        }
+      }
+    }
+    rowOffset += rowSize * 8;
+  }
+
+  drawModeMessage(m, compact, size, mode);
+  const half = Math.floor(size / 2);
+  if (compact) {
+    drawBullsEye(m, half, 5);
+  } else {
+    drawBullsEye(m, half, 7);
+    let i = 0;
+    let j = 0;
+    while (i < Math.floor(base / 2) - 1) {
+      for (let k = half & 1; k < size; k += 2) {
+        m[k][half - j] = true;
+        m[k][half + j] = true;
+        m[half - j][k] = true;
+        m[half + j][k] = true;
+      }
+      i += 15;
+      j += 16;
+    }
+  }
+
+  return m;
 }
 
 // Matrix.set(x, y) sets column x, row y -> m[y][x].
