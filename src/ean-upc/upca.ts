@@ -8,6 +8,8 @@
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { L_CODE, R_CODE, GUARD_NORMAL, GUARD_CENTRE, checkDigit, toDigits } from "./tables.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeUpcA } from "./decode.js";
 
 export class UpcA {
   static readonly symbology = "UPC-A";
@@ -16,6 +18,11 @@ export class UpcA {
   static encode(input: string): Barcode {
     const digits = parseAndValidate(input);
     return linear(UpcA.symbology, encodeBars(digits), 69);
+  }
+
+  /** Decode 12 digits; an EAN-13 symbol whose first digit is not 0 is not UPC-A. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeUpcA(input);
   }
 }
 

@@ -10,12 +10,14 @@
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { L_CODE, G_CODE, GUARD_NORMAL, checkDigit, toDigits } from "./tables.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeUpcE } from "./decode.js";
 
 /** UPC-E end guard: 010101 */
-const GUARD_END: readonly boolean[] = [false, true, false, true, false, true];
+export const GUARD_END: readonly boolean[] = [false, true, false, true, false, true];
 
 /** Parity pattern indexed by check digit (0–9): `false` = L, `true` = G. */
-const UPCE_PARITY: readonly boolean[][] = [
+export const UPCE_PARITY: readonly boolean[][] = [
   [true, true, true, false, false, false], // 0
   [true, true, false, true, false, false], // 1
   [true, true, false, false, true, false], // 2
@@ -41,6 +43,11 @@ export class UpcE {
   static encode(input: string): Barcode {
     const { numberSystem, six, check } = parseAndValidate(input);
     return linear(UpcE.symbology, encodeBars(numberSystem, six, check), 69);
+  }
+
+  /** Decode 8 digits: number system, the 6 digits and the check digit. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeUpcE(input);
   }
 }
 

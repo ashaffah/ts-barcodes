@@ -8,6 +8,8 @@
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { L_CODE, R_CODE, GUARD_NORMAL, GUARD_CENTRE, checkDigit, toDigits } from "./tables.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeEan8 } from "./decode.js";
 
 export class Ean8 {
   static readonly symbology = "EAN-8";
@@ -16,6 +18,11 @@ export class Ean8 {
   static encode(input: string): Barcode {
     const digits = parseAndValidate(input);
     return linear(Ean8.symbology, encodeBars(digits), 69);
+  }
+
+  /** Decode 8 digits from the bars. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeEan8(input);
   }
 }
 

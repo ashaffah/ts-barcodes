@@ -17,6 +17,8 @@ import {
   checkDigit,
   toDigits,
 } from "./tables.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeEan13 } from "./decode.js";
 
 export class Ean13 {
   static readonly symbology = "EAN-13";
@@ -25,6 +27,14 @@ export class Ean13 {
   static encode(input: string): Barcode {
     const digits = parseAndValidate(input);
     return linear(Ean13.symbology, encodeBars(digits), 69);
+  }
+
+  /**
+   * Decode 13 digits from the bars (light modules around the symbol are allowed). A UPC-A symbol
+   * reads with a leading 0.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeEan13(input);
   }
 }
 

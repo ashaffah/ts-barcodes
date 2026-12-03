@@ -8,9 +8,11 @@
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { G_CODE, L_CODE } from "./tables.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeEan2, decodeEan5 } from "./decode.js";
 
 /** EAN-2 parity by value mod 4: `true` = G. */
-const EAN2_PARITY: readonly boolean[][] = [
+export const EAN2_PARITY: readonly boolean[][] = [
   [false, false],
   [false, true],
   [true, false],
@@ -18,7 +20,7 @@ const EAN2_PARITY: readonly boolean[][] = [
 ];
 
 /** EAN-5 parity by check value: `true` = G. */
-const EAN5_PARITY: readonly boolean[][] = [
+export const EAN5_PARITY: readonly boolean[][] = [
   [true, true, false, false, false],
   [true, false, true, false, false],
   [true, false, false, true, false],
@@ -57,6 +59,11 @@ export class Ean2 {
     const d = addonDigits(input, 2);
     return linear(Ean2.symbology, encodeAddon(d, EAN2_PARITY[(d[0] * 10 + d[1]) % 4]), HEIGHT);
   }
+
+  /** Decode the 2 add-on digits. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeEan2(input);
+  }
 }
 
 export class Ean5 {
@@ -67,5 +74,10 @@ export class Ean5 {
     const d = addonDigits(input, 5);
     const check = (3 * (d[0] + d[2] + d[4]) + 9 * (d[1] + d[3])) % 10;
     return linear(Ean5.symbology, encodeAddon(d, EAN5_PARITY[check]), HEIGHT);
+  }
+
+  /** Decode the 5 add-on digits. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeEan5(input);
   }
 }
