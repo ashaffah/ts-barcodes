@@ -27,6 +27,15 @@ export { Itf } from "./linear/itf.js";
 
 // GS1
 export { Gs1_128 } from "./gs1/gs1-128.js";
+export {
+  MAX_SEGMENTS,
+  aiLength,
+  fixedDataLength,
+  parseElementString,
+  parseParenthesized,
+  writeElementString,
+} from "./gs1/element-string.js";
+export type { AiSegment } from "./gs1/element-string.js";
 export { DataBar } from "./gs1/databar.js";
 
 // 2D
