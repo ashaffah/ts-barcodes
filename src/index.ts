@@ -37,7 +37,7 @@ export {
   writeElementString,
 } from "./gs1/element-string.js";
 export type { AiSegment } from "./gs1/element-string.js";
-export { DataBar } from "./gs1/databar.js";
+export { DataBar, DataBarLimited, DataBarStacked, DataBarStackedOmni } from "./gs1/databar.js";
 
 // 2D
 export { QrCode, Ecc } from "./twod/qrcode.js";
