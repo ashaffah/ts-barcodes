@@ -14,6 +14,8 @@ import {
   encodeElementString,
   parseParenthesized,
 } from "../gs1/element-string.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeGs1QrCode, decodeQrCode } from "./qrcode-decode.js";
 
 /** Error-correction level. */
 export class Ecc {
@@ -34,7 +36,7 @@ const PENALTY_N2 = 3;
 const PENALTY_N3 = 40;
 const PENALTY_N4 = 10;
 
-const ECC_CODEWORDS_PER_BLOCK: readonly (readonly number[])[] = [
+export const ECC_CODEWORDS_PER_BLOCK: readonly (readonly number[])[] = [
   [
     -1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30,
     30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30,
@@ -52,7 +54,7 @@ const ECC_CODEWORDS_PER_BLOCK: readonly (readonly number[])[] = [
     30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30,
   ],
 ];
-const NUM_ERROR_CORRECTION_BLOCKS: readonly (readonly number[])[] = [
+export const NUM_ERROR_CORRECTION_BLOCKS: readonly (readonly number[])[] = [
   [
     -1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14,
     15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25,
@@ -71,7 +73,7 @@ const NUM_ERROR_CORRECTION_BLOCKS: readonly (readonly number[])[] = [
   ],
 ];
 
-const ALPHANUMERIC_CHARSET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+export const ALPHANUMERIC_CHARSET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 
 // ---- Segment ---------------------------------------------------------------
 
@@ -499,6 +501,14 @@ export class QrCode {
     runHistory.pop();
     runHistory.unshift(currentRunLength);
   }
+
+  /**
+   * Decode the data bytes (byte and ECI segments as is, kanji as Shift JIS). A quiet zone around
+   * the symbol is allowed.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeQrCode(input);
+  }
 }
 
 // ---- Reed–Solomon over GF(256), primitive polynomial 0x11D ----
@@ -542,6 +552,14 @@ export class Gs1QrCode {
     }
     const qr = encodeSegmentsWith([seg], {}, true);
     return matrix(Gs1QrCode.symbology, qrModules(qr));
+  }
+
+  /**
+   * Decode the GS1 element string (separators as GS); a QR Code without FNC1 in first position is
+   * not GS1 QR.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeGs1QrCode(input);
   }
 }
 
@@ -642,7 +660,7 @@ function reedSolomonMultiply(x: number, y: number): number {
 
 // ---- Helpers ----
 
-function getNumRawDataModules(ver: number): number {
+export function getNumRawDataModules(ver: number): number {
   let result = (16 * ver + 128) * ver + 64;
   if (ver >= 2) {
     const numAlign = Math.floor(ver / 7) + 2;
@@ -652,7 +670,7 @@ function getNumRawDataModules(ver: number): number {
   return result;
 }
 
-function getNumDataCodewords(ver: number, ecl: Ecc): number {
+export function getNumDataCodewords(ver: number, ecl: Ecc): number {
   return (
     Math.floor(getNumRawDataModules(ver) / 8) -
     ECC_CODEWORDS_PER_BLOCK[ecl.ordinal][ver] * NUM_ERROR_CORRECTION_BLOCKS[ecl.ordinal][ver]
