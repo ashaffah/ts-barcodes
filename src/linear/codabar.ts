@@ -31,10 +31,12 @@ const CHARS: Record<string, boolean[]> = {
   "+": [N, N, W, N, W, N, W],
 };
 
+// Narrow/wide sequences (bar first) from the Codabar standard:
+// A 0011010, B 0101001, C 0001011, D 0001110.
 const GUARDS: Record<string, boolean[]> = {
   A: [N, N, W, W, N, W, N],
-  B: [N, N, N, W, N, W, W],
-  C: [N, W, N, W, N, N, W],
+  B: [N, W, N, W, N, N, W],
+  C: [N, N, N, W, N, W, W],
   D: [N, N, N, W, W, W, N],
 };
 
