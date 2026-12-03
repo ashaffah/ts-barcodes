@@ -47,7 +47,9 @@ function digitPrefix(s: string): string | undefined {
 }
 
 const AI_LENGTH: Record<string, number> = {};
-for (const p of "00 01 02 03 10 11 12 13 15 16 17 20 21 22 30 37 90 91 92 93 94 95 96 97 98 99".split(" ")) {
+for (const p of "00 01 02 03 10 11 12 13 15 16 17 20 21 22 30 37 90 91 92 93 94 95 96 97 98 99".split(
+  " ",
+)) {
   AI_LENGTH[p] = 2;
 }
 for (const p of "23 24 25 40 41 42 71".split(" ")) AI_LENGTH[p] = 3;
@@ -183,7 +185,8 @@ export function parseElementString(input: string): AiSegment[] {
     if (len === undefined) {
       if (bytes[pos] === GS_BYTE) throw EncodeError.invalidInput("unexpected GS separator");
       if (digit(bytes[pos]) && digit(bytes[pos + 1])) throw EncodeError.invalidInput("unknown AI");
-      if (pos + 1 === bytes.length && digit(bytes[pos])) throw EncodeError.invalidInput("truncated AI");
+      if (pos + 1 === bytes.length && digit(bytes[pos]))
+        throw EncodeError.invalidInput("truncated AI");
       throw EncodeError.invalidInput("expected AI digits");
     }
     const aiEnd = pos + len;

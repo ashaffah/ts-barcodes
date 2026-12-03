@@ -49,7 +49,10 @@ test("one extra GS after an element string is skipped", () => {
 test("errors", () => {
   assert.throws(() => parseElementString("05123"), err("unknown AI"));
   assert.throws(() => parseElementString("10A\x1d99B\x1d14123456"), err("unknown AI"));
-  assert.throws(() => parseElementString("0112345"), err("AI data is shorter than its fixed length"));
+  assert.throws(
+    () => parseElementString("0112345"),
+    err("AI data is shorter than its fixed length"),
+  );
   assert.throws(() => parseElementString("\x1d10A"), err("unexpected GS separator"));
   assert.throws(() => parseElementString("10A\x1d\x1d21B"), err("unexpected GS separator"));
   assert.throws(() => parseElementString("10\x1d21B"), err("AI has no data"));
@@ -60,7 +63,10 @@ test("errors", () => {
   assert.throws(() => parseElementString("310"), err("truncated AI"));
   assert.throws(() => parseElementString("31A3000123"), err("AI must contain only digits"));
   const many = "10A\x1d".repeat(MAX_SEGMENTS) + "10A";
-  assert.throws(() => parseElementString(many), (e: unknown) => e instanceof EncodeError && e.kind === "DataTooLong");
+  assert.throws(
+    () => parseElementString(many),
+    (e: unknown) => e instanceof EncodeError && e.kind === "DataTooLong",
+  );
 });
 
 test("AI tables", () => {

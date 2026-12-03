@@ -49,8 +49,10 @@ export class Itf14 {
    */
   static encode(input: string): Barcode {
     const t = input.trim();
-    if (!/^[0-9]*$/.test(t)) throw EncodeError.invalidInput("ITF-14 input must contain digits only");
-    if (t.length !== 13 && t.length !== 14) throw EncodeError.invalidInput("ITF-14 input must be 13 or 14 digits");
+    if (!/^[0-9]*$/.test(t))
+      throw EncodeError.invalidInput("ITF-14 input must contain digits only");
+    if (t.length !== 13 && t.length !== 14)
+      throw EncodeError.invalidInput("ITF-14 input must be 13 or 14 digits");
     const digits = Array.from(t.slice(0, 13), (c) => c.charCodeAt(0) - 48);
     const check = gs1CheckDigit(digits);
     if (t.length === 14 && t.charCodeAt(13) - 48 !== check) {
@@ -81,7 +83,8 @@ export class Itf14 {
 /** GS1 mod-10 check digit of `digits` (weights 3 and 1 from the right). */
 export function gs1CheckDigit(digits: readonly number[]): number {
   let sum = 0;
-  for (let i = 0; i < digits.length; i++) sum += digits[digits.length - 1 - i] * (i % 2 === 0 ? 3 : 1);
+  for (let i = 0; i < digits.length; i++)
+    sum += digits[digits.length - 1 - i] * (i % 2 === 0 ? 3 : 1);
   return (10 - (sum % 10)) % 10;
 }
 

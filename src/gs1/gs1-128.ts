@@ -25,7 +25,11 @@ export class Gs1_128 {
   /** Encode AI segments, with the same rules as {@link Gs1_128.encode}. */
   static encodeSegments(segments: readonly AiSegment[]): Barcode {
     const text = encodeElementString(segments);
-    const symbols = encodeData(Array.from(text, (c) => c.charCodeAt(0)), true, true);
+    const symbols = encodeData(
+      Array.from(text, (c) => c.charCodeAt(0)),
+      true,
+      true,
+    );
     symbols.push(computeCheck(symbols), STOP);
     return linear(Gs1_128.symbology, symbolsToBars(symbols), 50);
   }

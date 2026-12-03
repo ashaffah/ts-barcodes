@@ -65,7 +65,8 @@ function parseAndValidate(input: string): Parsed {
       if (ns > 1) throw EncodeError.invalidInput("UPC-E number system must be 0 or 1");
       const six = d.slice(1, 7);
       const expected = checkDigit(expandToUpcA(ns, six).slice(0, 11));
-      if (d.length === 8 && d[7] !== expected) throw EncodeError.invalidInput("UPC-E check digit mismatch");
+      if (d.length === 8 && d[7] !== expected)
+        throw EncodeError.invalidInput("UPC-E check digit mismatch");
       parsed = { numberSystem: ns, six, check: expected };
       break;
     }
@@ -74,7 +75,9 @@ function parseAndValidate(input: string): Parsed {
   }
   const back = compressUpcA(expandToUpcA(parsed.numberSystem, parsed.six));
   if (back === undefined || back.some((v, i) => v !== parsed.six[i])) {
-    throw EncodeError.invalidInput("UPC-E digits are not the zero-suppressed form of a UPC-A number");
+    throw EncodeError.invalidInput(
+      "UPC-E digits are not the zero-suppressed form of a UPC-A number",
+    );
   }
   return parsed;
 }
@@ -84,7 +87,8 @@ function compressUpcA(upca: number[]): number[] | undefined {
   const m = upca.slice(1, 6);
   const p = upca.slice(6, 11);
   const zeros = (a: number[]) => a.every((v) => v === 0);
-  if (m[2] <= 2 && zeros(m.slice(3, 5)) && zeros(p.slice(0, 2))) return [m[0], m[1], p[2], p[3], p[4], m[2]];
+  if (m[2] <= 2 && zeros(m.slice(3, 5)) && zeros(p.slice(0, 2)))
+    return [m[0], m[1], p[2], p[3], p[4], m[2]];
   if (zeros(m.slice(3, 5)) && zeros(p.slice(0, 3))) return [m[0], m[1], m[2], p[3], p[4], 3];
   if (m[4] === 0 && zeros(p.slice(0, 4))) return [m[0], m[1], m[2], m[3], p[4], 4];
   if (m[4] !== 0 && zeros(p.slice(0, 4)) && p[4] >= 5) return [m[0], m[1], m[2], m[3], m[4], p[4]];

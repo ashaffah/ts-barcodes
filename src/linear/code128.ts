@@ -162,12 +162,17 @@ const valueB = (b: number) => b - 0x20;
  * `gsIsFnc1` a GS (0x1D) becomes FNC1; with `leadingFnc1` an FNC1 follows the
  * start code (GS1-128).
  */
-export function encodeData(data: readonly number[], gsIsFnc1: boolean, leadingFnc1: boolean): number[] {
+export function encodeData(
+  data: readonly number[],
+  gsIsFnc1: boolean,
+  leadingFnc1: boolean,
+): number[] {
   const lead = leadingFnc1 ? 1 : 0;
   const n = data.length + lead;
   if (n > MAX_DATA) throw EncodeError.dataTooLong();
   // -1 stands for FNC1.
-  const token = (i: number) => (i < lead ? -1 : gsIsFnc1 && data[i - lead] === 0x1d ? -1 : data[i - lead]);
+  const token = (i: number) =>
+    i < lead ? -1 : gsIsFnc1 && data[i - lead] === 0x1d ? -1 : data[i - lead];
   const digit = (i: number) => {
     if (i >= n) return false;
     const t = token(i);
@@ -274,7 +279,11 @@ export class Code128 {
     for (const c of input) {
       if (c.charCodeAt(0) > 127) throw EncodeError.invalidCharacter(c);
     }
-    const symbols = encodeData(Array.from(input, (c) => c.charCodeAt(0)), false, false);
+    const symbols = encodeData(
+      Array.from(input, (c) => c.charCodeAt(0)),
+      false,
+      false,
+    );
     symbols.push(computeCheck(symbols), STOP);
     return linear(Code128.symbology, symbolsToBars(symbols), 50);
   }
