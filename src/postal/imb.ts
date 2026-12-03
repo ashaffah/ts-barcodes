@@ -10,8 +10,8 @@ import { Barcode, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { APPX_D_I, APPX_D_II, APPX_D_IV } from "./imb-table.js";
 import { renderStates } from "./rm4scc.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeImb } from "./decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeImb, decodeImbImage } from "./decode.js";
 
 /** 11-bit CRC frame check sequence (USPS-B-3200) over a 13-byte array. */
 export function crc11(bytes: number[]): number {
@@ -126,5 +126,10 @@ export class Imb {
    */
   static decode(input: DecodeInput): Decoded {
     return decodeImb(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeImbImage(image);
   }
 }

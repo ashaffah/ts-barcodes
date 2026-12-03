@@ -9,8 +9,8 @@
 
 import { Barcode, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeRm4scc } from "./decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeRm4scc, decodeRm4sccImage } from "./decode.js";
 
 // Bar states per value (0–35): 0 = Full, 1 = Ascender, 2 = Descender, 3 = Tracker.
 export const RM4KIX: readonly number[][] = [
@@ -133,6 +133,11 @@ export class Rm4scc {
   /** Decode the characters (0-9, A-Z), verifying the check character. */
   static decode(input: DecodeInput): Decoded {
     return decodeRm4scc(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeRm4sccImage(image);
   }
 }
 
