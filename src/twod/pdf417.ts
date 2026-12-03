@@ -11,6 +11,8 @@
 import { Barcode, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { CODEWORD_TABLE } from "./pdf417-table.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodePdf417 } from "./pdf417-decode.js";
 
 const START_PATTERN = 0x1fea8;
 const STOP_PATTERN = 0x3fa29;
@@ -394,6 +396,14 @@ export class Pdf417 {
     }
 
     return matrix(Pdf417.symbology, modules);
+  }
+
+  /**
+   * Decode the data bytes. Each symbol row may span any number of module rows, and light modules
+   * may surround the symbol.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodePdf417(input);
   }
 }
 
