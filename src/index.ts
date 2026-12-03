@@ -47,7 +47,7 @@ export type { QrOptions } from "./twod/qrcode.js";
 export { DataMatrix, Gs1DataMatrix } from "./twod/datamatrix.js";
 export type { DataMatrixOptions, Shape as DataMatrixShape } from "./twod/datamatrix.js";
 export { Pdf417 } from "./twod/pdf417.js";
-export { Aztec } from "./twod/aztec.js";
+export { Aztec, Gs1Aztec } from "./twod/aztec.js";
 
 // Postal
 export { Imb } from "./postal/imb.js";
