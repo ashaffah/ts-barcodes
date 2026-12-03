@@ -9,9 +9,11 @@
 
 import { Barcode, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeRm4scc } from "./decode.js";
 
 // Bar states per value (0–35): 0 = Full, 1 = Ascender, 2 = Descender, 3 = Tracker.
-const RM4KIX: readonly number[][] = [
+export const RM4KIX: readonly number[][] = [
   [3, 3, 0, 0],
   [3, 2, 1, 0],
   [3, 2, 0, 1],
@@ -51,7 +53,7 @@ const RM4KIX: readonly number[][] = [
 ];
 
 // (top, bottom) contribution for the check-character sum.
-const CHECK_TOP_BOTTOM: readonly number[][] = [
+export const CHECK_TOP_BOTTOM: readonly number[][] = [
   [1, 1],
   [1, 2],
   [1, 3],
@@ -126,6 +128,11 @@ export class Rm4scc {
     states.push(0); // stop bar: full
 
     return matrix(Rm4scc.symbology, renderStates(states));
+  }
+
+  /** Decode the characters (0-9, A-Z), verifying the check character. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeRm4scc(input);
   }
 }
 

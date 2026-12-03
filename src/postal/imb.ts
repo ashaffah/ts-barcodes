@@ -10,9 +10,11 @@ import { Barcode, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { APPX_D_I, APPX_D_II, APPX_D_IV } from "./imb-table.js";
 import { renderStates } from "./rm4scc.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeImb } from "./decode.js";
 
 /** 11-bit CRC frame check sequence (USPS-B-3200) over a 13-byte array. */
-function crc11(bytes: number[]): number {
+export function crc11(bytes: number[]): number {
   const GEN = 0x0f35;
   let fcs = 0x07ff;
   // Most-significant byte, skipping the 2 unused top bits.
@@ -116,5 +118,13 @@ export class Imb {
     }
 
     return matrix(Imb.symbology, renderStates(states));
+  }
+
+  /**
+   * Decode the 20-digit tracking code and, when present, the routing code as tracking-routing (the
+   * form encode() takes). The CRC is verified.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeImb(input);
   }
 }
