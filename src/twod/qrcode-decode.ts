@@ -19,6 +19,16 @@ import {
 } from "../common/decode.js";
 import { Field, correct } from "../common/reed-solomon.js";
 import {
+  Binary,
+  type ImageView,
+  LocalThreshold,
+  Outcome,
+  attempt,
+  round,
+  toIndex,
+} from "../common/scan.js";
+import { detectQr } from "./qrcode-detect.js";
+import {
   ALPHANUMERIC_CHARSET,
   ECC_CODEWORDS_PER_BLOCK,
   Ecc,
@@ -327,6 +337,61 @@ export function decodeQrCode(input: DecodeInput): Decoded {
  */
 export function decodeGs1QrCode(input: DecodeInput): Decoded {
   const d = decodeQrCode(input);
+  if (d.identifier !== "]Q3" && d.identifier !== "]Q4") throw DecodeError.notFound();
+  return d;
+}
+
+/**
+ * Reads a QR Code from a pure image: the top edge of the top-left finder
+ * pattern is 7 modules wide, which gives the module size and so the version.
+ */
+function decodeQrPure(img: ImageView): Decoded {
+  const bin = Binary.global(img);
+  const bb = bin.boundingBox();
+  if (!bb) throw DecodeError.notFound();
+  // First along the top edge, then through the middle of the finder's outer
+  // ring, away from blended edge pixels.
+  let [runs, x] = bin.rowRuns(bb.top, bb.left, bb.right);
+  if (runs.length === 0 || x !== bb.left) throw DecodeError.notFound();
+  const y = bb.top + toIndex(runs[0] / 14);
+  [runs, x] = bin.rowRuns(y, bb.left, bb.right);
+  if (runs.length === 0 || x !== bb.left) throw DecodeError.notFound();
+  const m = runs[0] / 7;
+  const estimate = round((bb.width() / m - 17) / 4);
+  let error = DecodeError.notFound();
+  for (const v of [estimate, estimate + 1, Math.max(estimate - 1, 0)]) {
+    if (v < 1 || v > 40) continue;
+    const size = 17 + 4 * v;
+    const grid = bin.sample(bb.left, bb.top, bb.width() / size, bb.height() / size, size, size);
+    const r = attempt(() => decodeQrGrid((gx, gy) => grid[gy][gx], size));
+    if (!(r instanceof DecodeError)) return r;
+    error = r;
+  }
+  throw error;
+}
+
+/**
+ * A pure image first, then detection with a global threshold, a local one,
+ * and a local one on the negated image.
+ */
+export function readQr(img: ImageView): Decoded {
+  const out = new Outcome();
+  const pure = attempt(() => decodeQrPure(img));
+  if (!(pure instanceof DecodeError)) return pure;
+  out.error = pure;
+  const global = Binary.global(img);
+  const d = out.keep(attempt(() => detectQr(global)));
+  if (d) return d;
+  for (const negated of [false, true]) {
+    const bin = Binary.local(img, new LocalThreshold(img, negated));
+    const r = out.keep(attempt(() => detectQr(bin)));
+    if (r) return r;
+  }
+  throw out.error;
+}
+
+export function decodeGs1QrCodeImage(img: ImageView): Decoded {
+  const d = readQr(img);
   if (d.identifier !== "]Q3" && d.identifier !== "]Q4") throw DecodeError.notFound();
   return d;
 }

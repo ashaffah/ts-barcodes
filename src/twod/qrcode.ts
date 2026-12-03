@@ -14,8 +14,8 @@ import {
   encodeElementString,
   parseParenthesized,
 } from "../gs1/element-string.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeGs1QrCode, decodeQrCode } from "./qrcode-decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeGs1QrCode, decodeQrCode, decodeGs1QrCodeImage, readQr } from "./qrcode-decode.js";
 
 /** Error-correction level. */
 export class Ecc {
@@ -509,6 +509,11 @@ export class QrCode {
   static decode(input: DecodeInput): Decoded {
     return decodeQrCode(input);
   }
+
+  /** Find and decode a QR Code in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return readQr(image);
+  }
 }
 
 // ---- Reed–Solomon over GF(256), primitive polynomial 0x11D ----
@@ -560,6 +565,11 @@ export class Gs1QrCode {
    */
   static decode(input: DecodeInput): Decoded {
     return decodeGs1QrCode(input);
+  }
+
+  /** Find and decode a GS1 QR Code in a grayscale image. */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeGs1QrCodeImage(image);
   }
 }
 
