@@ -1,9 +1,11 @@
 /**
  * PDF417 barcode encoder.
  *
- * Byte compaction (universal), Reed–Solomon error correction over GF(929) and
- * the standard ISO/IEC 15438 low-level codeword patterns. Each row is emitted
- * three times so square-module rendering produces the tall rows a scanner needs.
+ * Text, numeric and byte compaction chosen per run of input, as ZXing's
+ * automatic mode does, Reed–Solomon error correction over GF(929) and the
+ * standard ISO/IEC 15438 low-level codeword patterns. Input is taken as UTF-8
+ * bytes without an ECI. Each row is emitted three times so square-module
+ * rendering produces the tall rows a scanner needs.
  */
 
 import { Barcode, matrix } from "../common/barcode.js";
@@ -13,6 +15,8 @@ import { CODEWORD_TABLE } from "./pdf417-table.js";
 const START_PATTERN = 0x1fea8;
 const STOP_PATTERN = 0x3fa29;
 const PRIME = 929;
+/** Maximum total codewords (data + EC) in a symbol. */
+const MAX_CW = 929;
 const MAX_EC = 64;
 const MAX_COLS = 30;
 const MAX_ROWS = 90;
@@ -56,25 +60,251 @@ function generateEc(data: number[], level: number): number[] {
   return out;
 }
 
-function byteCompaction(data: number[]): number[] {
-  const cw: number[] = [0]; // [0] reserved for the length descriptor
-  const len = data.length;
-  cw.push(len % 6 === 0 ? 924 : 901);
+// ---- High-level encoding (ISO/IEC 15438 5.4, after ZXing) ----
 
+const LATCH_TEXT = 900;
+const LATCH_BYTE_PADDED = 901;
+const LATCH_NUMERIC = 902;
+const SHIFT_BYTE = 913;
+const LATCH_BYTE = 924;
+
+/** Text compaction mixed submode, by value (NUL marks an unused value). */
+const MIXED = "0123456789&\r\t,:#-.$/+%*=^\0 \0\0\0";
+/** Text compaction punctuation submode, by value (NUL marks an unused value). */
+const PUNCTUATION = ";<>@[\\]_`~!\r\t,:\n-.$/\"|*()?{}'\0";
+
+// Text compaction values that switch submode.
+const PS = 29; // punctuation shift (alpha, lower, mixed) or alpha latch (punctuation)
+const ML = 28; // mixed latch (alpha, lower) or alpha latch (mixed)
+const LL = 27; // lower latch (alpha, mixed) or alpha shift (lower)
+const PL = 25; // punctuation latch (mixed)
+
+const enum Submode {
+  Alpha,
+  Lower,
+  Mixed,
+  Punctuation,
+}
+
+function valueIn(table: string, b: number): number | undefined {
+  if (b === 0) return undefined;
+  const v = table.indexOf(String.fromCharCode(b));
+  return v < 0 ? undefined : v;
+}
+
+const isUpper = (b: number) => b === 0x20 || (b >= 0x41 && b <= 0x5a);
+const isLower = (b: number) => b === 0x20 || (b >= 0x61 && b <= 0x7a);
+const isText = (b: number) => b === 0x09 || b === 0x0a || b === 0x0d || (b >= 32 && b <= 126);
+const isDigit = (b: number) => b >= 0x30 && b <= 0x39;
+
+/** Codeword output; more than {@link MAX_CW} codewords is DataTooLong. */
+class Out {
+  readonly cw: number[] = [0]; // [0] is the length descriptor
+  push(v: number): void {
+    if (this.cw.length >= MAX_CW) throw EncodeError.dataTooLong();
+    this.cw.push(v);
+  }
+}
+
+/**
+ * Text compaction of `data` (all text bytes) from `submode`; returns the
+ * submode at the end. Two values are packed per codeword.
+ */
+function encodeText(data: readonly number[], submode: Submode, out: Out): Submode {
+  let half: number | undefined;
+  const put = (v: number) => {
+    if (half === undefined) {
+      half = v;
+    } else {
+      out.push(half * 30 + v);
+      half = undefined;
+    }
+  };
+  const spaceValue = (b: number, base: number) => (b === 0x20 ? 26 : b - base);
+  const punct = (b: number) => {
+    put(PS);
+    put(valueIn(PUNCTUATION, b) ?? 0);
+  };
   let i = 0;
-  for (; i + 6 <= len; i += 6) {
+  while (i < data.length) {
+    const b = data[i];
+    if (submode === Submode.Alpha) {
+      if (isUpper(b)) {
+        put(spaceValue(b, 0x41));
+      } else if (isLower(b)) {
+        put(LL);
+        submode = Submode.Lower;
+        continue;
+      } else if (valueIn(MIXED, b) !== undefined) {
+        put(ML);
+        submode = Submode.Mixed;
+        continue;
+      } else {
+        punct(b);
+      }
+    } else if (submode === Submode.Lower) {
+      if (isLower(b)) {
+        put(spaceValue(b, 0x61));
+      } else if (isUpper(b)) {
+        // Alpha shift for one character.
+        put(LL);
+        put(b - 0x41);
+      } else if (valueIn(MIXED, b) !== undefined) {
+        put(ML);
+        submode = Submode.Mixed;
+        continue;
+      } else {
+        punct(b);
+      }
+    } else if (submode === Submode.Mixed) {
+      const v = valueIn(MIXED, b);
+      if (v !== undefined) {
+        put(v);
+      } else if (isUpper(b)) {
+        put(ML); // alpha latch
+        submode = Submode.Alpha;
+        continue;
+      } else if (isLower(b)) {
+        put(LL);
+        submode = Submode.Lower;
+        continue;
+      } else if (i + 1 < data.length && valueIn(PUNCTUATION, data[i + 1]) !== undefined) {
+        put(PL);
+        submode = Submode.Punctuation;
+        continue;
+      } else {
+        punct(b);
+      }
+    } else {
+      const v = valueIn(PUNCTUATION, b);
+      if (v !== undefined) {
+        put(v);
+      } else {
+        put(PS); // alpha latch
+        submode = Submode.Alpha;
+        continue;
+      }
+    }
+    i++;
+  }
+  if (half !== undefined) out.push(half * 30 + PS);
+  return submode;
+}
+
+/**
+ * Numeric compaction: each group of up to 44 digits, prefixed with 1, is
+ * written in base 900.
+ */
+function encodeNumeric(digits: readonly number[], out: Out): void {
+  for (let g = 0; g < digits.length; g += 44) {
+    let num = BigInt("1" + String.fromCharCode(...digits.slice(g, g + 44)));
+    const rev: number[] = [];
+    while (num > 0n) {
+      rev.push(Number(num % 900n));
+      num /= 900n;
+    }
+    for (let k = rev.length - 1; k >= 0; k--) out.push(rev[k]);
+  }
+}
+
+/**
+ * Byte compaction of `bytes`. From text mode a single byte uses Shift to Byte;
+ * otherwise 924 latches for a multiple of 6 bytes and 901 for others.
+ */
+function encodeBinary(bytes: readonly number[], fromText: boolean, out: Out): void {
+  if (bytes.length === 1 && fromText) {
+    out.push(SHIFT_BYTE);
+  } else {
+    out.push(bytes.length % 6 === 0 ? LATCH_BYTE : LATCH_BYTE_PADDED);
+  }
+  let i = 0;
+  for (; i + 6 <= bytes.length; i += 6) {
     let t = 0n;
-    for (let j = 0; j < 6; j++) t = (t << 8n) | BigInt(data[i + j]);
-    const tmp = new Array<number>(5);
+    for (let j = 0; j < 6; j++) t = (t << 8n) | BigInt(bytes[i + j]);
+    const five = new Array<number>(5);
     for (let k = 4; k >= 0; k--) {
-      tmp[k] = Number(t % 900n);
+      five[k] = Number(t % 900n);
       t /= 900n;
     }
-    for (const v of tmp) cw.push(v);
+    for (const v of five) out.push(v);
   }
-  for (; i < len; i++) cw.push(data[i]);
-  return cw;
+  for (; i < bytes.length; i++) out.push(bytes[i]);
 }
+
+function digitRun(data: readonly number[], from: number): number {
+  let i = from;
+  while (i < data.length && isDigit(data[i])) i++;
+  return i - from;
+}
+
+/** Text bytes from `from` up to the next run of 13 digits or non-text byte. */
+function textRun(data: readonly number[], from: number): number {
+  let i = from;
+  while (i < data.length) {
+    const digits = Math.min(digitRun(data, i), 13);
+    if (digits >= 13) return i - from;
+    if (digits > 0) {
+      i += digits;
+      continue;
+    }
+    if (!isText(data[i])) break;
+    i++;
+  }
+  return i - from;
+}
+
+/** Bytes from `from` up to the next run of 13 digits. */
+function binaryRun(data: readonly number[], from: number): number {
+  let i = from;
+  while (i < data.length && digitRun(data, i) < 13) i++;
+  return i - from;
+}
+
+/**
+ * Encodes `data` into data codewords, choosing numeric compaction for runs of
+ * 13 digits or more, text compaction for runs of 5 text bytes or more, and
+ * byte compaction otherwise (ZXing's automatic mode). The symbol starts in
+ * text compaction, alpha submode.
+ */
+function highLevel(data: readonly number[], out: Out): void {
+  type Mode = "text" | "byte" | "numeric";
+  let mode: Mode = "text";
+  let submode = Submode.Alpha;
+  let p = 0;
+  while (p < data.length) {
+    const n = digitRun(data, p);
+    if (n >= 13) {
+      out.push(LATCH_NUMERIC);
+      mode = "numeric";
+      submode = Submode.Alpha;
+      encodeNumeric(data.slice(p, p + n), out);
+      p += n;
+      continue;
+    }
+    const t = textRun(data, p);
+    if (t >= 5 || n === data.length) {
+      if (mode !== "text") {
+        out.push(LATCH_TEXT);
+        mode = "text";
+        submode = Submode.Alpha;
+      }
+      submode = encodeText(data.slice(p, p + t), submode, out);
+      p += t;
+      continue;
+    }
+    const b = Math.max(binaryRun(data, p), 1);
+    if (b === 1 && mode === "text") {
+      encodeBinary(data.slice(p, p + 1), true, out);
+    } else {
+      encodeBinary(data.slice(p, p + b), false, out);
+      mode = "byte";
+      submode = Submode.Alpha;
+    }
+    p += b;
+  }
+}
+
+// ---- Symbol geometry ----
 
 function isqrt(n: number): number {
   return n === 0 ? 0 : Math.floor(Math.sqrt(n));
@@ -120,12 +350,16 @@ function rowWidth(cols: number): number {
 export class Pdf417 {
   static readonly symbology = "PDF417";
 
-  /** Encode `input` into a PDF417 barcode (EC level auto-selected). */
+  /**
+   * Encode `input` (as UTF-8 bytes) into a PDF417 barcode, with automatic
+   * text, numeric and byte compaction and the EC level auto-selected.
+   */
   static encode(input: string): Barcode {
     if (input.length === 0) throw EncodeError.invalidInput("PDF417 input must not be empty");
 
-    const bytes = Array.from(new TextEncoder().encode(input));
-    const cw = byteCompaction(bytes);
+    const out = new Out();
+    highLevel(Array.from(new TextEncoder().encode(input)), out);
+    const cw = out.cw;
     const payloadEnd = cw.length;
 
     const level = recommendedLevel(payloadEnd);
@@ -134,7 +368,7 @@ export class Pdf417 {
     const [rows, cols] = dimensions(payloadEnd + ec);
     const capacity = rows * cols;
     const dataLen = capacity - ec;
-    if (payloadEnd > dataLen) throw EncodeError.dataTooLong();
+    if (dataLen > MAX_CW - MAX_EC || payloadEnd > dataLen) throw EncodeError.dataTooLong();
 
     // Pad the data region with 900, then write the length descriptor.
     while (cw.length < dataLen) cw.push(900);
