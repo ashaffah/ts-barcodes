@@ -17,6 +17,7 @@ export { Ean13 } from "./ean-upc/ean13.js";
 export { Ean8 } from "./ean-upc/ean8.js";
 export { UpcA } from "./ean-upc/upca.js";
 export { UpcE } from "./ean-upc/upce.js";
+export { Ean2, Ean5 } from "./ean-upc/addon.js";
 
 // Linear
 export { Code128 } from "./linear/code128.js";
