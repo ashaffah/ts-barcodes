@@ -44,6 +44,20 @@ import {
   EXP_WIDEST,
   ISOIEC_PUNCT,
 } from "./databar-expanded.js";
+import {
+  type Binary,
+  type ImageView,
+  MAX_RUNS as MAX_IMAGE_RUNS,
+  type ModuleDecoder,
+  type Rect,
+  attempt,
+  barcodeRegion,
+  decodeLinear,
+  eachView,
+  fitModules,
+  moduleCount,
+  round,
+} from "../common/scan.js";
 
 const ID = "]e0";
 const GS = 0x1d;
@@ -585,3 +599,74 @@ export function decodeDataBarExpandedStacked(input: DecodeInput): Decoded {
   }
   return decodeExpanded(inner);
 }
+
+// ---- Images ----
+
+/** Cells of the fixed sampling buffer in the Rust version (600 × 64). */
+const STACKED_GRID_CELLS = 600 * MAX_ROWS;
+
+/**
+ * Reads a stacked DataBar symbol from an image: the module size comes from a
+ * row of the top stack row, then the whole symbol is sampled with repeated
+ * rows merged. The left edge is tried as the symbol's first module and one
+ * module further left, since the first column can be light in every row.
+ */
+function decodeStackedImage(img: ImageView, decode: ModuleDecoder): Decoded {
+  return eachView(img, (bin) => decodeStacked(bin, decode));
+}
+
+/** Reads a stacked symbol from `bin` as seen. */
+function decodeStacked(bin: Binary, decode: ModuleDecoder): Decoded {
+  // The whole image's dark pixels first (a clean image), then the area around
+  // the most barcode-like row.
+  const whole = bin.boundingBox();
+  if (!whole) throw DecodeError.notFound();
+  const first = attempt(() => decodeStackedIn(bin, whole, decode));
+  if (!(first instanceof DecodeError)) return first;
+  const region = barcodeRegion(bin);
+  if (!region) throw first;
+  const r = attempt(() => decodeStackedIn(bin, region, decode));
+  if (r instanceof DecodeError) throw r.kind === "NotFound" ? first : r;
+  return r;
+}
+
+function decodeStackedIn(bin: Binary, bb: Rect, decode: ModuleDecoder): Decoded {
+  const y = bb.top + Math.min(Math.max(Math.floor(bb.height() / 10), 1), bb.height() - 1);
+  const [runs, x] = bin.rowRuns(y, bb.left, bb.right);
+  const k = moduleCount(runs);
+  if (k === undefined) throw DecodeError.notFound();
+  const fit = fitModules(runs, x, k);
+  if (!fit) throw DecodeError.notFound();
+  const [m, firstX] = fit;
+  const rows = Math.max(round(bb.height() / m), 1);
+  const my = bb.height() / rows;
+  let error = DecodeError.notFound();
+  for (const lead of [0, 1]) {
+    // The fitted row starts at `firstX`; other rows may start whole modules
+    // further left.
+    const shift = round((firstX - bb.left) / m);
+    const x0 = firstX - (shift + lead) * m;
+    const cols = round((bb.right + 1 - x0) / m) + 1;
+    const kept = bin.sampleDistinctRows(x0, bb.top, m, my, cols, rows, STACKED_GRID_CELLS);
+    if (!kept) continue;
+    const r = attempt(() =>
+      decode({ kind: "matrix", modules: kept, width: cols, height: kept.length }),
+    );
+    if (!(r instanceof DecodeError)) return r;
+    if (r.kind !== "NotFound") error = r;
+  }
+  throw error;
+}
+
+export const decodeDataBarImage = (img: ImageView) =>
+  decodeLinear(img, { decode: decodeDataBar, runs: [45, 45] });
+export const decodeDataBarLimitedImage = (img: ImageView) =>
+  decodeLinear(img, { decode: decodeDataBarLimited, runs: [45, 45] });
+export const decodeDataBarExpandedImage = (img: ImageView) =>
+  decodeLinear(img, { decode: decodeDataBarExpanded, runs: [25, MAX_IMAGE_RUNS] });
+export const decodeDataBarStackedImage = (img: ImageView) =>
+  decodeStackedImage(img, decodeDataBarStacked);
+export const decodeDataBarStackedOmniImage = (img: ImageView) =>
+  decodeStackedImage(img, decodeDataBarStackedOmni);
+export const decodeDataBarExpandedStackedImage = (img: ImageView) =>
+  decodeStackedImage(img, decodeDataBarExpandedStacked);

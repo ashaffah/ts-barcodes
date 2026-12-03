@@ -8,12 +8,16 @@
 
 import { Barcode, linear, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
 import {
   decodeDataBar,
   decodeDataBarLimited,
   decodeDataBarStacked,
   decodeDataBarStackedOmni,
+  decodeDataBarImage,
+  decodeDataBarLimitedImage,
+  decodeDataBarStackedImage,
+  decodeDataBarStackedOmniImage,
 } from "./databar-decode.js";
 
 const COMBINS: readonly number[][] = [
@@ -267,6 +271,11 @@ export class DataBar {
   static decode(input: DecodeInput): Decoded {
     return decodeDataBar(input);
   }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeDataBarImage(image);
+  }
 }
 
 /** The 46 element widths of an Omnidirectional symbol and the right check character. */
@@ -430,6 +439,11 @@ export class DataBarStacked {
   static decode(input: DecodeInput): Decoded {
     return decodeDataBarStacked(input);
   }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeDataBarStackedImage(image);
+  }
 }
 
 export class DataBarStackedOmni {
@@ -455,6 +469,11 @@ export class DataBarStackedOmni {
   /** Decode the element string (01) and GTIN-14. */
   static decode(input: DecodeInput): Decoded {
     return decodeDataBarStackedOmni(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeDataBarStackedOmniImage(image);
   }
 }
 
@@ -506,6 +525,11 @@ export class DataBarLimited {
   /** Decode the element string (01) and GTIN-14. */
   static decode(input: DecodeInput): Decoded {
     return decodeDataBarLimited(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeDataBarLimitedImage(image);
   }
 }
 
