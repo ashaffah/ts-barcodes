@@ -8,6 +8,13 @@
 
 import { Barcode, linear, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import {
+  decodeDataBar,
+  decodeDataBarLimited,
+  decodeDataBarStacked,
+  decodeDataBarStackedOmni,
+} from "./databar-decode.js";
 
 const COMBINS: readonly number[][] = [
   [1, 1, 1, 1, 1, 1],
@@ -255,6 +262,11 @@ export class DataBar {
     // Alternating light and dark, starting light (96 modules).
     return linear(DataBar.symbology, runs(tw, false), 33);
   }
+
+  /** Decode the element string (01) and GTIN-14. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeDataBar(input);
+  }
 }
 
 /** The 46 element widths of an Omnidirectional symbol and the right check character. */
@@ -413,6 +425,11 @@ export class DataBarStacked {
     for (let i = 1; i < 4; i++) g.set(1, i, false);
     return matrix(DataBarStacked.symbology, g.modules());
   }
+
+  /** Decode the element string (01) and GTIN-14. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeDataBarStacked(input);
+  }
 }
 
 export class DataBarStackedOmni {
@@ -433,6 +450,11 @@ export class DataBarStackedOmni {
     // which read right to left on this row).
     omniSeparator(g, 50, 3, 4, 19, cRight === 3);
     return matrix(DataBarStackedOmni.symbology, g.modules());
+  }
+
+  /** Decode the element string (01) and GTIN-14. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeDataBarStackedOmni(input);
   }
 }
 
@@ -479,6 +501,11 @@ export class DataBarLimited {
     }
     // ISO/IEC 24724 6.2: 10X minimum height, also used as the default.
     return linear(DataBarLimited.symbology, runs(tw, false), 10);
+  }
+
+  /** Decode the element string (01) and GTIN-14. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeDataBarLimited(input);
   }
 }
 

@@ -12,6 +12,8 @@ import { Barcode, linear, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { Grid, interleave } from "./databar.js";
 import { type AiSegment, GS, encodeElementString, parseParenthesized } from "./element-string.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeDataBarExpanded, decodeDataBarExpandedStacked } from "./databar-decode.js";
 
 export const EXP_G_SUM = [0, 348, 1388, 2948, 3988];
 export const EXP_T_EVEN = [4, 20, 52, 104, 204];
@@ -466,6 +468,11 @@ export class DataBarExpanded {
     }
     return linear(DataBarExpanded.symbology, bars, ROW_HEIGHT);
   }
+
+  /** Decode the GS1 element string (separators as GS). */
+  static decode(input: DecodeInput): Decoded {
+    return decodeDataBarExpanded(input);
+  }
 }
 
 /** Options for {@link DataBarExpandedStacked.encode}. */
@@ -643,5 +650,10 @@ export class DataBarExpandedStacked {
       }
     });
     return matrix(DataBarExpandedStacked.symbology, g.modules());
+  }
+
+  /** Decode the GS1 element string (separators as GS). A linear row is read as DataBar Expanded. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeDataBarExpandedStacked(input);
   }
 }
