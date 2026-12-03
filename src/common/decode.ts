@@ -159,3 +159,5 @@ export function darkBox(
   });
   return top < 0 ? undefined : [top, left, bottom - top + 1, right - left + 1];
 }
+
+export type { ImageView } from "./scan.js";

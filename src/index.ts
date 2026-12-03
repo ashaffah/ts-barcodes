@@ -11,6 +11,8 @@ export { EncodeError } from "./common/types.js";
 export type { BarcodeData, LinearBarcode, MatrixBarcode, EncodeErrorKind } from "./common/types.js";
 export { DecodeError } from "./common/decode.js";
 export type { Decoded, DecodeErrorKind, DecodeInput } from "./common/decode.js";
+export { grayscale } from "./common/scan.js";
+export type { ImageView } from "./common/scan.js";
 export { toSVG } from "./common/render.js";
 export type { SvgOptions } from "./common/render.js";
 
