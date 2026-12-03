@@ -1,7 +1,7 @@
 {
   "name": "@ashaffah/barcodes",
-  "version": "0.1.5",
-  "description": "Universal bar/QR code generation library for TypeScript & JavaScript — zero dependencies, works in browser, Node and Deno.",
+  "version": "0.2.0",
+  "description": "Universal bar/QR code library for TypeScript & JavaScript: encoders and decoders (modules and images), zero dependencies, works in browser, Node and Deno.",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -53,6 +53,8 @@
     "postal",
     "imb",
     "rm4scc",
+    "decoder",
+    "scanner",
     "svg"
   ],
   "author": "ashaffah",
