@@ -23,7 +23,7 @@ export { Code128 } from "./linear/code128.js";
 export { Code39 } from "./linear/code39.js";
 export { Code93 } from "./linear/code93.js";
 export { Codabar } from "./linear/codabar.js";
-export { Itf } from "./linear/itf.js";
+export { Itf, Itf14 } from "./linear/itf.js";
 
 // GS1
 export { Gs1_128 } from "./gs1/gs1-128.js";
