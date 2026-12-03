@@ -7,12 +7,14 @@
 
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeCodabar } from "./decode.js";
 
 const N = false;
 const W = true;
 
 // 7 elements in bar/space order (bar, space, bar, space, bar, space, bar).
-const CHARS: Record<string, boolean[]> = {
+export const CHARS: Record<string, boolean[]> = {
   "0": [N, N, N, N, N, W, W],
   "1": [N, N, N, N, W, W, N],
   "2": [N, N, N, W, N, N, W],
@@ -33,7 +35,7 @@ const CHARS: Record<string, boolean[]> = {
 
 // Narrow/wide sequences (bar first) from the Codabar standard:
 // A 0011010, B 0101001, C 0001011, D 0001110.
-const GUARDS: Record<string, boolean[]> = {
+export const GUARDS: Record<string, boolean[]> = {
   A: [N, N, W, W, N, W, N],
   B: [N, W, N, W, N, N, W],
   C: [N, N, N, W, N, W, W],
@@ -58,6 +60,11 @@ export class Codabar {
     bars.push(false);
     appendPattern(bars, GUARDS["B"]);
     return linear(Codabar.symbology, bars, 50);
+  }
+
+  /** Decode the data with its start and stop characters (A to D), as ZXing reports it. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeCodabar(input);
   }
 }
 

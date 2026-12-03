@@ -7,9 +7,11 @@
 
 import { Barcode, linear, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeItf, decodeItf14 } from "./decode.js";
 
 // Per digit: 5 booleans, `true` = wide.
-const TABLE: readonly boolean[][] = [
+export const TABLE: readonly boolean[][] = [
   [false, false, true, true, false], // 0
   [true, false, false, false, true], // 1
   [false, true, false, false, true], // 2
@@ -32,6 +34,11 @@ export class Itf {
     if (!/^[0-9]+$/.test(t)) throw EncodeError.invalidInput("ITF input must contain digits only");
     const digits = Array.from(t.length % 2 === 1 ? "0" + t : t, (c) => c.charCodeAt(0) - 48);
     return linear(Itf.symbology, encodeBars(digits), 50);
+  }
+
+  /** Decode the digits. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeItf(input);
   }
 }
 
@@ -77,6 +84,14 @@ export class Itf14 {
       modules.push(row);
     }
     return matrix(Itf14.symbology, modules);
+  }
+
+  /**
+   * Decode the 14 digits and verify the check digit. Takes the matrix that encode() returns or a
+   * plain linear ITF row.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeItf14(input);
   }
 }
 

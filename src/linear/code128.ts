@@ -9,9 +9,11 @@
 
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeCode128 } from "./decode.js";
 
 /** Symbol bar patterns 0–106; each is [bar, space, bar, space, bar, space]. */
-const PATTERNS: readonly number[][] = [
+export const PATTERNS: readonly number[][] = [
   [2, 1, 2, 2, 2, 2],
   [2, 2, 2, 1, 2, 2],
   [2, 2, 2, 2, 2, 1],
@@ -286,6 +288,14 @@ export class Code128 {
     );
     symbols.push(computeCheck(symbols), STOP);
     return linear(Code128.symbology, symbolsToBars(symbols), 50);
+  }
+
+  /**
+   * Decode the data bytes. FNC1 in first position gives the identifier ]C1 and is not written;
+   * later FNC1 characters are written as GS (0x1D).
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeCode128(input);
   }
 }
 

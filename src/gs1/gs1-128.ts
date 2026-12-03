@@ -7,6 +7,8 @@ import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { STOP, computeCheck, encodeData, symbolsToBars } from "../linear/code128.js";
 import { type AiSegment, encodeElementString, parseParenthesized } from "./element-string.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeGs1_128 } from "../linear/decode.js";
 
 export class Gs1_128 {
   static readonly symbology = "GS1-128";
@@ -32,5 +34,13 @@ export class Gs1_128 {
     );
     symbols.push(computeCheck(symbols), STOP);
     return linear(Gs1_128.symbology, symbolsToBars(symbols), 50);
+  }
+
+  /**
+   * Decode the GS1 element string (separators as GS); a Code 128 symbol without FNC1 in first
+   * position is not GS1-128.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeGs1_128(input);
   }
 }

@@ -8,11 +8,13 @@
 
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeCode93 } from "./decode.js";
 
-const CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%";
+export const CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%";
 
 /** 9-bit module maps, MSB = leftmost module. Index 47 is `*`. */
-const PATTERNS: readonly number[] = [
+export const PATTERNS: readonly number[] = [
   0b100010100, 0b101001000, 0b101000100, 0b101000010, 0b100101000, 0b100100100, 0b100100010,
   0b101010000, 0b100010010, 0b100001010, 0b110101000, 0b110100100, 0b110100010, 0b110010100,
   0b110010010, 0b110001010, 0b101101000, 0b101100100, 0b101100010, 0b100110100, 0b100011010,
@@ -22,7 +24,7 @@ const PATTERNS: readonly number[] = [
   0b110101110, 0b100100110, 0b111011010, 0b111010110, 0b100110010, 0b101011110,
 ];
 
-const START_STOP = 47;
+export const START_STOP = 47;
 
 export class Code93 {
   static readonly symbology = "Code 93";
@@ -50,10 +52,15 @@ export class Code93 {
 
     return linear(Code93.symbology, bars, 50);
   }
+
+  /** Decode the data, checking both check characters and expanding the full ASCII shift pairs. */
+  static decode(input: DecodeInput): Decoded {
+    return decodeCode93(input);
+  }
 }
 
 // Weights run 1..maxWeight from the right, then wrap.
-function checkValue(values: number[], maxWeight: number): number {
+export function checkValue(values: number[], maxWeight: number): number {
   let weight = 1;
   let sum = 0;
   for (let i = values.length - 1; i >= 0; i--) {

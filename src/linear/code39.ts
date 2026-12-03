@@ -8,9 +8,11 @@
 
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeCode39 } from "./decode.js";
 
 // Each entry: 9 booleans, `true` = wide element.
-const TABLE: Record<string, boolean[]> = {
+export const TABLE: Record<string, boolean[]> = {
   "0": [false, false, false, true, true, false, true, false, false],
   "1": [true, false, false, true, false, false, false, false, true],
   "2": [false, false, true, true, false, false, false, false, true],
@@ -75,6 +77,14 @@ export class Code39 {
     bars.push(false);
     appendChar(bars, TABLE["*"]);
     return linear(Code39.symbology, bars, 50);
+  }
+
+  /**
+   * Decode standard Code 39 (no full ASCII, no check digit), without the * start and stop
+   * characters.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeCode39(input);
   }
 }
 
