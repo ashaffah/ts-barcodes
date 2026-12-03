@@ -356,7 +356,8 @@ export class Binary {
   /**
    * Like `sample`, but keeps a sampled row only when it differs from the row
    * kept before it, for symbols whose rows span several modules (PDF417,
-   * stacked DataBar).
+   * stacked DataBar). Returns `undefined` when a row would take the kept
+   * cells past `limit` (the fixed buffer size of the Rust version).
    */
   sampleDistinctRows(
     x0: number,
@@ -365,9 +366,11 @@ export class Binary {
     my: number,
     cols: number,
     rows: number,
-  ): boolean[][] {
+    limit = Infinity,
+  ): boolean[][] | undefined {
     const kept: boolean[][] = [];
     for (let r = 0; r < rows; r++) {
+      if ((kept.length + 1) * cols > limit) return undefined;
       const y = y0 + (r + 0.5) * my;
       const row: boolean[] = [];
       for (let c = 0; c < cols; c++) row.push(this.darkAt(x0 + (c + 0.5) * mx, y));
