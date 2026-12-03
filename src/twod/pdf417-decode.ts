@@ -18,6 +18,8 @@ import {
   matrixModules,
 } from "../common/decode.js";
 import { CODEWORD_TABLE } from "./pdf417-table.js";
+import { Binary, type ImageView, LocalThreshold, Outcome, attempt, round } from "../common/scan.js";
+import { detectPdf417 } from "./pdf417-detect.js";
 
 const START_PATTERN = 0x1fea8;
 const STOP_PATTERN = 0x3fa29;
@@ -500,4 +502,51 @@ export function decodePdf417Modules(cells: readonly (readonly boolean[])[]): Dec
  */
 export function decodePdf417(input: DecodeInput): Decoded {
   return decodePdf417Modules(matrixModules(input));
+}
+
+// ---- Images ----
+
+/** Cells of the fixed sampling buffer in the Rust version. */
+const PURE_GRID_CELLS = (17 * MAX_COLS + 69) * 2 * MAX_ROWS;
+
+/**
+ * Reads a pure image: the module size from the start pattern (17 modules),
+ * rows sampled at that pitch, repeated rows merged.
+ */
+function decodePdf417Pure(img: ImageView): Decoded {
+  const bin = Binary.global(img);
+  const bb = bin.boundingBox();
+  if (!bb) throw DecodeError.notFound();
+  const [runs, x] = bin.rowRuns(bb.top + Math.floor(bb.height() / 2), bb.left, bb.right);
+  if (runs.length < 8 || x !== bb.left) throw DecodeError.notFound();
+  const m = runs.slice(0, 8).reduce((a, b) => a + b, 0) / 17;
+  const c = round((bb.width() / m - 69) / 17);
+  if (c < 1 || c > MAX_COLS) throw DecodeError.notFound();
+  const width = 17 * c + 69;
+  const mx = bb.width() / width;
+  const rows = Math.max(round(bb.height() / mx), 1);
+  const my = bb.height() / rows;
+  const kept = bin.sampleDistinctRows(bb.left, bb.top, mx, my, width, rows, PURE_GRID_CELLS);
+  if (!kept) throw DecodeError.notFound();
+  return decodePdf417Modules(kept);
+}
+
+/**
+ * A pure image first, then detection with a global threshold, a local one,
+ * and a local one on the negated image.
+ */
+export function readPdf417(img: ImageView): Decoded {
+  const out = new Outcome();
+  const pure = attempt(() => decodePdf417Pure(img));
+  if (!(pure instanceof DecodeError)) return pure;
+  out.error = pure;
+  const global = Binary.global(img);
+  const d = out.keep(attempt(() => detectPdf417(global)));
+  if (d) return d;
+  for (const negated of [false, true]) {
+    const bin = Binary.local(img, new LocalThreshold(img, negated));
+    const r = out.keep(attempt(() => detectPdf417(bin)));
+    if (r) return r;
+  }
+  throw out.error;
 }

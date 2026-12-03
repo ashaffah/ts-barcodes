@@ -11,8 +11,8 @@
 import { Barcode, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { CODEWORD_TABLE } from "./pdf417-table.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodePdf417 } from "./pdf417-decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodePdf417, readPdf417 } from "./pdf417-decode.js";
 
 const START_PATTERN = 0x1fea8;
 const STOP_PATTERN = 0x3fa29;
@@ -404,6 +404,11 @@ export class Pdf417 {
    */
   static decode(input: DecodeInput): Decoded {
     return decodePdf417(input);
+  }
+
+  /** Find and decode a PDF417 symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return readPdf417(image);
   }
 }
 
