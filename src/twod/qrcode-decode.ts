@@ -14,6 +14,7 @@ import {
   DecodeError,
   type DecodeInput,
   type Decoded,
+  darkBox,
   matrixModules,
 } from "../common/decode.js";
 import { Field, correct } from "../common/reed-solomon.js";
@@ -311,31 +312,12 @@ export function decodeQrGrid(at: (x: number, y: number) => boolean, size: number
   return o.finish(`]Q${modifier}`);
 }
 
-/**
- * The top, left and side of the symbol: the dark bounding box of the given
- * matrix, so a quiet zone around it is allowed.
- */
-export function squareBox(modules: readonly (readonly boolean[])[]): [number, number, number] {
-  let top = -1;
-  let bottom = -1;
-  let left = Infinity;
-  let right = -1;
-  modules.forEach((row, y) => {
-    const first = row.indexOf(true);
-    if (first < 0) return;
-    if (top < 0) top = y;
-    bottom = y;
-    left = Math.min(left, first);
-    right = Math.max(right, row.lastIndexOf(true));
-  });
-  if (top < 0 || bottom - top !== right - left) throw DecodeError.notFound();
-  return [top, left, bottom - top + 1];
-}
-
 export function decodeQrCode(input: DecodeInput): Decoded {
   const modules = matrixModules(input);
-  const [top, left, size] = squareBox(modules);
-  if (size > 177) throw DecodeError.notFound();
+  // The dark bounding box is the symbol, so a quiet zone around it is allowed.
+  const box = darkBox(modules);
+  if (!box || box[2] !== box[3] || box[2] > 177) throw DecodeError.notFound();
+  const [top, left, size] = box;
   return decodeQrGrid((x, y) => modules[top + y][left + x], size);
 }
 

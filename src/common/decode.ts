@@ -137,3 +137,25 @@ export function matrixModules(input: DecodeInput): boolean[][] {
   if (data.kind !== "matrix") throw DecodeError.notFound();
   return data.modules;
 }
+
+/**
+ * The bounding box of the dark modules as `[top, left, rows, cols]`, or
+ * `undefined` when there are none.
+ */
+export function darkBox(
+  modules: readonly (readonly boolean[])[],
+): [number, number, number, number] | undefined {
+  let top = -1;
+  let bottom = -1;
+  let left = Infinity;
+  let right = -1;
+  modules.forEach((row, y) => {
+    const first = row.indexOf(true);
+    if (first < 0) return;
+    if (top < 0) top = y;
+    bottom = y;
+    left = Math.min(left, first);
+    right = Math.max(right, row.lastIndexOf(true));
+  });
+  return top < 0 ? undefined : [top, left, bottom - top + 1, right - left + 1];
+}
