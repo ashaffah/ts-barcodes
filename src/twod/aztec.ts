@@ -15,6 +15,8 @@ import {
   encodeElementString,
   parseParenthesized,
 } from "../gs1/element-string.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeAztec, decodeGs1Aztec } from "./aztec-decode.js";
 
 const MAX_LAYERS_FULL = 32;
 /** Bits in a full-range 32-layer symbol: (112 + 16 × 32) × 32. */
@@ -25,7 +27,7 @@ const MAX_MATRIX = 151;
 const MAX_BINARY_SHIFT = 2078;
 
 // Word size (bits per codeword) indexed by layer count.
-const WORD_SIZE = [
+export const WORD_SIZE = [
   4, 6, 6, 8, 8, 8, 8, 8, 8, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 12, 12, 12, 12,
   12, 12, 12, 12, 12, 12,
 ];
@@ -107,7 +109,7 @@ class Bits {
   }
 }
 
-function totalBitsInLayer(layers: number, compact: boolean): number {
+export function totalBitsInLayer(layers: number, compact: boolean): number {
   return ((compact ? 88 : 112) + 16 * layers) * layers;
 }
 
@@ -227,6 +229,14 @@ export class Aztec {
     pushBinaryShift(bits, data);
     return matrix(Aztec.symbology, encodeBits(bits));
   }
+
+  /**
+   * Decode the data bytes of a compact or full-range symbol that fills the matrix or sits centred
+   * in it with an equal quiet zone on every side.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeAztec(input);
+  }
 }
 
 /**
@@ -285,6 +295,14 @@ export class Gs1Aztec {
       );
     });
     return matrix(Gs1Aztec.symbology, encodeBits(bits));
+  }
+
+  /**
+   * Decode the GS1 element string (separators as GS); an Aztec Code without FNC1 first is not GS1
+   * Aztec Code.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeGs1Aztec(input);
   }
 }
 
