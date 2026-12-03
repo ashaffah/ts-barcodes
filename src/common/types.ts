@@ -37,7 +37,7 @@ export interface LinearBarcode {
   readonly kind: "linear";
   /** Module sequence: `true` = dark bar, `false` = light space. */
   readonly bars: boolean[];
-  /** Recommended render height in modules (display hint only). */
+  /** Recommended bar height in modules (display hint only). */
   readonly height: number;
 }
 
