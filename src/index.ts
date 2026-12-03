@@ -44,7 +44,8 @@ export type { ExpandedStackedOptions } from "./gs1/databar-expanded.js";
 // 2D
 export { QrCode, Ecc } from "./twod/qrcode.js";
 export type { QrOptions } from "./twod/qrcode.js";
-export { DataMatrix } from "./twod/datamatrix.js";
+export { DataMatrix, Gs1DataMatrix } from "./twod/datamatrix.js";
+export type { DataMatrixOptions, Shape as DataMatrixShape } from "./twod/datamatrix.js";
 export { Pdf417 } from "./twod/pdf417.js";
 export { Aztec } from "./twod/aztec.js";
 
