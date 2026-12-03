@@ -7,8 +7,8 @@
 
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeCodabar } from "./decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeCodabar, decodeCodabarImage } from "./decode.js";
 
 const N = false;
 const W = true;
@@ -65,6 +65,11 @@ export class Codabar {
   /** Decode the data with its start and stop characters (A to D), as ZXing reports it. */
   static decode(input: DecodeInput): Decoded {
     return decodeCodabar(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeCodabarImage(image);
   }
 }
 

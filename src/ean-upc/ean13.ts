@@ -17,8 +17,8 @@ import {
   checkDigit,
   toDigits,
 } from "./tables.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeEan13 } from "./decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeEan13, decodeEan13Image } from "./decode.js";
 
 export class Ean13 {
   static readonly symbology = "EAN-13";
@@ -35,6 +35,11 @@ export class Ean13 {
    */
   static decode(input: DecodeInput): Decoded {
     return decodeEan13(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeEan13Image(image);
   }
 }
 

@@ -7,8 +7,8 @@ import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { STOP, computeCheck, encodeData, symbolsToBars } from "../linear/code128.js";
 import { type AiSegment, encodeElementString, parseParenthesized } from "./element-string.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeGs1_128 } from "../linear/decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeGs1_128, decodeGs1_128Image } from "../linear/decode.js";
 
 export class Gs1_128 {
   static readonly symbology = "GS1-128";
@@ -42,5 +42,10 @@ export class Gs1_128 {
    */
   static decode(input: DecodeInput): Decoded {
     return decodeGs1_128(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeGs1_128Image(image);
   }
 }

@@ -10,8 +10,8 @@
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { L_CODE, G_CODE, GUARD_NORMAL, checkDigit, toDigits } from "./tables.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeUpcE } from "./decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeUpcE, decodeUpcEImage } from "./decode.js";
 
 /** UPC-E end guard: 010101 */
 export const GUARD_END: readonly boolean[] = [false, true, false, true, false, true];
@@ -48,6 +48,11 @@ export class UpcE {
   /** Decode 8 digits: number system, the 6 digits and the check digit. */
   static decode(input: DecodeInput): Decoded {
     return decodeUpcE(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeUpcEImage(image);
   }
 }
 

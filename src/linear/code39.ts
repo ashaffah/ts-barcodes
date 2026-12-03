@@ -8,8 +8,8 @@
 
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeCode39 } from "./decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeCode39, decodeCode39Image } from "./decode.js";
 
 // Each entry: 9 booleans, `true` = wide element.
 export const TABLE: Record<string, boolean[]> = {
@@ -85,6 +85,11 @@ export class Code39 {
    */
   static decode(input: DecodeInput): Decoded {
     return decodeCode39(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeCode39Image(image);
   }
 }
 

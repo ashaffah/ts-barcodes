@@ -8,8 +8,8 @@
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { G_CODE, L_CODE } from "./tables.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeEan2, decodeEan5 } from "./decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeEan2, decodeEan5, decodeEan2Image, decodeEan5Image } from "./decode.js";
 
 /** EAN-2 parity by value mod 4: `true` = G. */
 export const EAN2_PARITY: readonly boolean[][] = [
@@ -64,6 +64,11 @@ export class Ean2 {
   static decode(input: DecodeInput): Decoded {
     return decodeEan2(input);
   }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeEan2Image(image);
+  }
 }
 
 export class Ean5 {
@@ -79,5 +84,10 @@ export class Ean5 {
   /** Decode the 5 add-on digits. */
   static decode(input: DecodeInput): Decoded {
     return decodeEan5(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeEan5Image(image);
   }
 }

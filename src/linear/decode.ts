@@ -26,6 +26,7 @@ import {
 } from "./code93.js";
 import { FNC1, PATTERNS, STOP, computeCheck } from "./code128.js";
 import { TABLE as ITF_TABLE, gs1CheckDigit } from "./itf.js";
+import { type ImageView, MAX_RUNS as MAX_IMAGE_RUNS, decodeLinear } from "../common/scan.js";
 
 /** Most elements (bars and spaces) a decoded row may have. */
 const MAX_RUNS = 4096;
@@ -363,3 +364,18 @@ export function decodeItf14(input: DecodeInput): Decoded {
   if (gs1CheckDigit(digits.slice(0, 13)) !== digits[13]) throw DecodeError.checksum();
   return d;
 }
+
+// ---- Images ----
+
+const image =
+  (decode: (input: DecodeInput) => Decoded, min: number, max = MAX_IMAGE_RUNS) =>
+  (img: ImageView) =>
+    decodeLinear(img, { decode, runs: [min, max] });
+
+export const decodeCode128Image = image(decodeCode128, 19);
+export const decodeGs1_128Image = image(decodeGs1_128, 25);
+export const decodeCode39Image = image(decodeCode39, 29);
+export const decodeCode93Image = image(decodeCode93, 31);
+export const decodeCodabarImage = image(decodeCodabar, 15);
+export const decodeItfImage = image(decodeItf, 17);
+export const decodeItf14Image = image(decodeItf14, 77, 77);

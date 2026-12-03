@@ -8,8 +8,8 @@
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
 import { L_CODE, R_CODE, GUARD_NORMAL, GUARD_CENTRE, checkDigit, toDigits } from "./tables.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeUpcA } from "./decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeUpcA, decodeUpcAImage } from "./decode.js";
 
 export class UpcA {
   static readonly symbology = "UPC-A";
@@ -23,6 +23,11 @@ export class UpcA {
   /** Decode 12 digits; an EAN-13 symbol whose first digit is not 0 is not UPC-A. */
   static decode(input: DecodeInput): Decoded {
     return decodeUpcA(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeUpcAImage(image);
   }
 }
 

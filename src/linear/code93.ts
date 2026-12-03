@@ -8,8 +8,8 @@
 
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeCode93 } from "./decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeCode93, decodeCode93Image } from "./decode.js";
 
 export const CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%";
 
@@ -56,6 +56,11 @@ export class Code93 {
   /** Decode the data, checking both check characters and expanding the full ASCII shift pairs. */
   static decode(input: DecodeInput): Decoded {
     return decodeCode93(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeCode93Image(image);
   }
 }
 

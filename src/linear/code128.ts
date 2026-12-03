@@ -9,8 +9,8 @@
 
 import { Barcode, linear } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeCode128 } from "./decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeCode128, decodeCode128Image } from "./decode.js";
 
 /** Symbol bar patterns 0–106; each is [bar, space, bar, space, bar, space]. */
 export const PATTERNS: readonly number[][] = [
@@ -296,6 +296,11 @@ export class Code128 {
    */
   static decode(input: DecodeInput): Decoded {
     return decodeCode128(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeCode128Image(image);
   }
 }
 

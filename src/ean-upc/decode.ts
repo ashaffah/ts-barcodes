@@ -24,6 +24,7 @@ import {
   checkDigit,
 } from "./tables.js";
 import { GUARD_END, UPCE_PARITY, expandToUpcA } from "./upce.js";
+import { type ImageView, decodeLinear } from "../common/scan.js";
 
 /** `]E0`: EAN-13, UPC-A and UPC-E. */
 const ID_EAN = "]E0";
@@ -184,3 +185,15 @@ export function decodeEan5(input: DecodeInput): Decoded {
   if (!sameRow(EAN5_PARITY[check], parity)) throw DecodeError.checksum();
   return writeDigits(d, "]E2");
 }
+
+// ---- Images ----
+
+const image = (decode: (input: DecodeInput) => Decoded, runs: number) => (img: ImageView) =>
+  decodeLinear(img, { decode, runs: [runs, runs] });
+
+export const decodeEan13Image = image(decodeEan13, 59);
+export const decodeUpcAImage = image(decodeUpcA, 59);
+export const decodeEan8Image = image(decodeEan8, 43);
+export const decodeUpcEImage = image(decodeUpcE, 33);
+export const decodeEan2Image = image(decodeEan2, 13);
+export const decodeEan5Image = image(decodeEan5, 31);

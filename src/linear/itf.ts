@@ -7,8 +7,8 @@
 
 import { Barcode, linear, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeItf, decodeItf14 } from "./decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeItf, decodeItf14, decodeItf14Image, decodeItfImage } from "./decode.js";
 
 // Per digit: 5 booleans, `true` = wide.
 export const TABLE: readonly boolean[][] = [
@@ -39,6 +39,11 @@ export class Itf {
   /** Decode the digits. */
   static decode(input: DecodeInput): Decoded {
     return decodeItf(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeItfImage(image);
   }
 }
 
@@ -92,6 +97,11 @@ export class Itf14 {
    */
   static decode(input: DecodeInput): Decoded {
     return decodeItf14(input);
+  }
+
+  /** Find and decode the symbol in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeItf14Image(image);
   }
 }
 
