@@ -17,8 +17,13 @@ import {
   encodeElementString,
   parseParenthesized,
 } from "../gs1/element-string.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeDataMatrix, decodeGs1DataMatrix } from "./datamatrix-decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import {
+  decodeDataMatrix,
+  decodeGs1DataMatrix,
+  decodeGs1DataMatrixImage,
+  readDataMatrix,
+} from "./datamatrix-decode.js";
 
 /** A symbol size (ISO/IEC 16022, via zint). */
 export interface Size {
@@ -373,6 +378,11 @@ export class DataMatrix {
   static decode(input: DecodeInput): Decoded {
     return decodeDataMatrix(input);
   }
+
+  /** Find and decode a Data Matrix in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return readDataMatrix(image);
+  }
 }
 
 export class Gs1DataMatrix {
@@ -412,5 +422,10 @@ export class Gs1DataMatrix {
    */
   static decode(input: DecodeInput): Decoded {
     return decodeGs1DataMatrix(input);
+  }
+
+  /** Find and decode a GS1 DataMatrix in a grayscale image. */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeGs1DataMatrixImage(image);
   }
 }

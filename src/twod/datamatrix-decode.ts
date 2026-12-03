@@ -26,6 +26,15 @@ import {
   ecPosition,
   ecc200Placement,
 } from "./datamatrix.js";
+import {
+  Binary,
+  type ImageView,
+  LocalThreshold,
+  Outcome,
+  attempt,
+  toIndex,
+} from "../common/scan.js";
+import { detectDm } from "./datamatrix-detect.js";
 
 const GS = 0x1d;
 
@@ -262,6 +271,69 @@ export function decodeDataMatrix(input: DecodeInput): Decoded {
  */
 export function decodeGs1DataMatrix(input: DecodeInput): Decoded {
   const d = decodeDataMatrix(input);
+  if (d.identifier !== "]d2" && d.identifier !== "]d5") throw DecodeError.notFound();
+  return d;
+}
+
+// ---- Images ----
+
+/**
+ * Reads a Data Matrix from a pure image. The timing patterns along the top
+ * row and right column alternate one module at a time and end with a light
+ * module (every size has an even number of rows and columns), so their run
+ * counts give the columns and rows.
+ */
+function decodeDmPure(img: ImageView): Decoded {
+  const bin = Binary.global(img);
+  const bb = bin.boundingBox();
+  if (!bb) throw DecodeError.notFound();
+  let [runs] = bin.rowRuns(bb.top, bb.left, bb.right);
+  const m0 = bb.width() / (runs.length + 1);
+  [runs] = bin.rowRuns(bb.top + toIndex(m0 / 2), bb.left, bb.right);
+  const cols = runs.length + 1;
+  const x = Math.max(bb.right - toIndex(m0 / 2), 0);
+  [runs] = bin.colRuns(x, bb.top, bb.bottom);
+  const rows = runs.length + 1;
+  let error = DecodeError.notFound();
+  for (const sz of [...SQUARE, ...RECTANGLE]) {
+    if (Math.abs(sz.cols - cols) > 2 || Math.abs(sz.rows - rows) > 2) continue;
+    const grid = bin.sample(
+      bb.left,
+      bb.top,
+      bb.width() / sz.cols,
+      bb.height() / sz.rows,
+      sz.cols,
+      sz.rows,
+    );
+    const r = attempt(() => decodeDataMatrixModules(grid));
+    if (!(r instanceof DecodeError)) return r;
+    error = r;
+  }
+  throw error;
+}
+
+/**
+ * A pure image first, then detection with a global threshold, a local one,
+ * and a local one on the negated image.
+ */
+export function readDataMatrix(img: ImageView): Decoded {
+  const out = new Outcome();
+  const pure = attempt(() => decodeDmPure(img));
+  if (!(pure instanceof DecodeError)) return pure;
+  out.error = pure;
+  const global = Binary.global(img);
+  const d = out.keep(attempt(() => detectDm(global)));
+  if (d) return d;
+  for (const negated of [false, true]) {
+    const bin = Binary.local(img, new LocalThreshold(img, negated));
+    const r = out.keep(attempt(() => detectDm(bin)));
+    if (r) return r;
+  }
+  throw out.error;
+}
+
+export function decodeGs1DataMatrixImage(img: ImageView): Decoded {
+  const d = readDataMatrix(img);
   if (d.identifier !== "]d2" && d.identifier !== "]d5") throw DecodeError.notFound();
   return d;
 }
