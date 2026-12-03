@@ -17,6 +17,8 @@ import {
   encodeElementString,
   parseParenthesized,
 } from "../gs1/element-string.js";
+import { type DecodeInput, type Decoded } from "../common/decode.js";
+import { decodeDataMatrix, decodeGs1DataMatrix } from "./datamatrix-decode.js";
 
 /** A symbol size (ISO/IEC 16022, via zint). */
 export interface Size {
@@ -363,6 +365,14 @@ export class DataMatrix {
     if (cw.length > MAX_DATA_CW + 1) throw EncodeError.dataTooLong();
     return matrix(DataMatrix.symbology, encodeCodewords(cw, options.shape ?? "square"));
   }
+
+  /**
+   * Decode the data bytes of any square or rectangular ECC 200 symbol, in every encodation mode. A
+   * quiet zone around the symbol is allowed.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeDataMatrix(input);
+  }
 }
 
 export class Gs1DataMatrix {
@@ -394,5 +404,13 @@ export class Gs1DataMatrix {
     });
     if (cw.length > MAX_DATA_CW + 1) throw EncodeError.dataTooLong();
     return matrix(Gs1DataMatrix.symbology, encodeCodewords(cw, options.shape ?? "square"));
+  }
+
+  /**
+   * Decode the GS1 element string (separators as GS); a Data Matrix without FNC1 first is not GS1
+   * DataMatrix.
+   */
+  static decode(input: DecodeInput): Decoded {
+    return decodeGs1DataMatrix(input);
   }
 }
