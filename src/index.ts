@@ -38,6 +38,8 @@ export {
 } from "./gs1/element-string.js";
 export type { AiSegment } from "./gs1/element-string.js";
 export { DataBar, DataBarLimited, DataBarStacked, DataBarStackedOmni } from "./gs1/databar.js";
+export { DataBarExpanded, DataBarExpandedStacked } from "./gs1/databar-expanded.js";
+export type { ExpandedStackedOptions } from "./gs1/databar-expanded.js";
 
 // 2D
 export { QrCode, Ecc } from "./twod/qrcode.js";
