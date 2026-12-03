@@ -8,6 +8,12 @@
 
 import { Barcode, matrix } from "../common/barcode.js";
 import { EncodeError } from "../common/types.js";
+import {
+  type AiSegment,
+  GS,
+  encodeElementString,
+  parseParenthesized,
+} from "../gs1/element-string.js";
 
 /** Error-correction level. */
 export class Ecc {
@@ -93,7 +99,7 @@ class Segment {
 
   static makeNumeric(text: string): Segment {
     const bits: number[] = [];
-    for (let i = 0; i < text.length; ) {
+    for (let i = 0; i < text.length;) {
       const n = Math.min(text.length - i, 3);
       appendBits(bits, parseInt(text.substring(i, i + n), 10), n * 3 + 1);
       i += n;
@@ -165,14 +171,7 @@ export class QrCode {
 
   /** Encode `text`, returning a uniform {@link Barcode} (matrix). */
   static encode(text: string, options: QrOptions = {}): Barcode {
-    const qr = QrCode.encodeText(text, options);
-    const mods: boolean[][] = [];
-    for (let y = 0; y < qr.size; y++) {
-      const row: boolean[] = [];
-      for (let x = 0; x < qr.size; x++) row.push(qr.getModule(x, y));
-      mods.push(row);
-    }
-    return matrix(QrCode.symbology, mods);
+    return matrix(QrCode.symbology, qrModules(QrCode.encodeText(text, options)));
   }
 
   /** Encode `text` into a {@link QrCode} (native API with `getModule`). */
@@ -190,47 +189,7 @@ export class QrCode {
   }
 
   static encodeSegments(segs: Segment[], options: QrOptions = {}): QrCode {
-    let ecl = options.ecl ?? Ecc.MEDIUM;
-    const minVersion = options.minVersion ?? MIN_VERSION;
-    const maxVersion = options.maxVersion ?? MAX_VERSION;
-    const mask = options.mask ?? -1;
-    const boostEcl = options.boostEcl ?? true;
-
-    let version = minVersion;
-    let dataUsedBits: number;
-    for (;;) {
-      const capacityBits = getNumDataCodewords(version, ecl) * 8;
-      const used = getTotalBits(segs, version);
-      if (used <= capacityBits) {
-        dataUsedBits = used;
-        break;
-      }
-      if (version >= maxVersion) throw EncodeError.dataTooLong();
-      version++;
-    }
-
-    for (const newEcl of [Ecc.MEDIUM, Ecc.QUARTILE, Ecc.HIGH]) {
-      if (boostEcl && dataUsedBits <= getNumDataCodewords(version, newEcl) * 8) ecl = newEcl;
-    }
-
-    const bits: number[] = [];
-    for (const seg of segs) {
-      appendBits(bits, MODE_BITS[seg.mode], 4);
-      appendBits(bits, seg.numChars, seg.numCharCountBits(version));
-      for (const b of seg.bits) bits.push(b);
-    }
-
-    const dataCapacityBits = getNumDataCodewords(version, ecl) * 8;
-    appendBits(bits, 0, Math.min(4, dataCapacityBits - bits.length));
-    appendBits(bits, 0, (8 - (bits.length % 8)) % 8);
-    for (let padByte = 0xec; bits.length < dataCapacityBits; padByte ^= 0xec ^ 0x11) {
-      appendBits(bits, padByte, 8);
-    }
-
-    const dataCodewords = new Array<number>(Math.floor(bits.length / 8)).fill(0);
-    bits.forEach((b, i) => (dataCodewords[i >>> 3] |= b << (7 - (i & 7))));
-
-    return new QrCode(version, ecl, dataCodewords, mask);
+    return encodeSegmentsWith(segs, options, false);
   }
 
   constructor(version: number, ecl: Ecc, dataCodewords: number[], msk: number) {
@@ -543,6 +502,110 @@ export class QrCode {
 }
 
 // ---- Reed–Solomon over GF(256), primitive polynomial 0x11D ----
+
+// ---- GS1 QR Code -----------------------------------------------------------
+
+/**
+ * GS1 QR Code (QR Code Model 2 carrying GS1 element strings).
+ *
+ * The data starts with the FNC1 in first position mode indicator. The whole
+ * element string goes into one segment: numeric mode if it is all digits,
+ * alphanumeric mode if every character fits (a separator is written as `%` and
+ * a literal `%` as `%%`, as Zint does), otherwise byte mode with GS (`\x1d`)
+ * as the separator, as ZXing does. Uses the same defaults as
+ * {@link QrCode.encode}: ECC Medium (raised when it fits), automatic version
+ * and mask.
+ */
+export class Gs1QrCode {
+  static readonly symbology = "GS1 QR Code";
+
+  /**
+   * Encode parenthesized GS1 input such as `"(01)12345678901231(10)ABC123"`.
+   * Each AI must be known, predefined-length AIs must have exactly their data
+   * length, and data must be printable ASCII.
+   */
+  static encode(input: string): Barcode {
+    return Gs1QrCode.encodeSegments(parseParenthesized(input.trim()));
+  }
+
+  /** Encode AI segments, with the same rules as {@link Gs1QrCode.encode}. */
+  static encodeSegments(segments: readonly AiSegment[]): Barcode {
+    const text = encodeElementString(segments);
+    let seg: Segment;
+    if (isNumeric(text)) {
+      seg = Segment.makeNumeric(text);
+    } else if ([...text].every((c) => c === GS || ALPHANUMERIC_CHARSET.includes(c))) {
+      seg = Segment.makeAlphanumeric(text.replace(/[%\x1d]/g, (c) => (c === "%" ? "%%" : "%")));
+    } else {
+      // Element strings are ASCII, so each character is one byte.
+      seg = Segment.makeBytes(Array.from(text, (c) => c.charCodeAt(0)));
+    }
+    const qr = encodeSegmentsWith([seg], {}, true);
+    return matrix(Gs1QrCode.symbology, qrModules(qr));
+  }
+}
+
+function qrModules(qr: QrCode): boolean[][] {
+  const mods: boolean[][] = [];
+  for (let y = 0; y < qr.size; y++) {
+    const row: boolean[] = [];
+    for (let x = 0; x < qr.size; x++) row.push(qr.getModule(x, y));
+    mods.push(row);
+  }
+  return mods;
+}
+
+/**
+ * Body of {@link QrCode.encodeSegments}, optionally preceded by the FNC1 in
+ * first position mode indicator that marks GS1 QR Code (ISO/IEC 18004 mode
+ * indicator `0101`, no data).
+ */
+function encodeSegmentsWith(segs: Segment[], options: QrOptions, fnc1First: boolean): QrCode {
+  const headerBits = fnc1First ? 4 : 0;
+
+  let ecl = options.ecl ?? Ecc.MEDIUM;
+  const minVersion = options.minVersion ?? MIN_VERSION;
+  const maxVersion = options.maxVersion ?? MAX_VERSION;
+  const mask = options.mask ?? -1;
+  const boostEcl = options.boostEcl ?? true;
+
+  let version = minVersion;
+  let dataUsedBits: number;
+  for (;;) {
+    const capacityBits = getNumDataCodewords(version, ecl) * 8;
+    const used = getTotalBits(segs, version) + headerBits;
+    if (used <= capacityBits) {
+      dataUsedBits = used;
+      break;
+    }
+    if (version >= maxVersion) throw EncodeError.dataTooLong();
+    version++;
+  }
+
+  for (const newEcl of [Ecc.MEDIUM, Ecc.QUARTILE, Ecc.HIGH]) {
+    if (boostEcl && dataUsedBits <= getNumDataCodewords(version, newEcl) * 8) ecl = newEcl;
+  }
+
+  const bits: number[] = [];
+  if (fnc1First) appendBits(bits, 0b0101, 4);
+  for (const seg of segs) {
+    appendBits(bits, MODE_BITS[seg.mode], 4);
+    appendBits(bits, seg.numChars, seg.numCharCountBits(version));
+    for (const b of seg.bits) bits.push(b);
+  }
+
+  const dataCapacityBits = getNumDataCodewords(version, ecl) * 8;
+  appendBits(bits, 0, Math.min(4, dataCapacityBits - bits.length));
+  appendBits(bits, 0, (8 - (bits.length % 8)) % 8);
+  for (let padByte = 0xec; bits.length < dataCapacityBits; padByte ^= 0xec ^ 0x11) {
+    appendBits(bits, padByte, 8);
+  }
+
+  const dataCodewords = new Array<number>(Math.floor(bits.length / 8)).fill(0);
+  bits.forEach((b, i) => (dataCodewords[i >>> 3] |= b << (7 - (i & 7))));
+
+  return new QrCode(version, ecl, dataCodewords, mask);
+}
 
 function reedSolomonComputeDivisor(degree: number): number[] {
   const result = new Array<number>(degree).fill(0);
