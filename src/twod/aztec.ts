@@ -15,8 +15,8 @@ import {
   encodeElementString,
   parseParenthesized,
 } from "../gs1/element-string.js";
-import { type DecodeInput, type Decoded } from "../common/decode.js";
-import { decodeAztec, decodeGs1Aztec } from "./aztec-decode.js";
+import { type DecodeInput, type Decoded, type ImageView } from "../common/decode.js";
+import { decodeAztec, decodeGs1Aztec, decodeGs1AztecImage, readAztec } from "./aztec-decode.js";
 
 const MAX_LAYERS_FULL = 32;
 /** Bits in a full-range 32-layer symbol: (112 + 16 × 32) × 32. */
@@ -237,6 +237,11 @@ export class Aztec {
   static decode(input: DecodeInput): Decoded {
     return decodeAztec(input);
   }
+
+  /** Find and decode an Aztec Code in a grayscale image (see grayscale() for RGBA input). */
+  static decodeImage(image: ImageView): Decoded {
+    return readAztec(image);
+  }
 }
 
 /**
@@ -303,6 +308,11 @@ export class Gs1Aztec {
    */
   static decode(input: DecodeInput): Decoded {
     return decodeGs1Aztec(input);
+  }
+
+  /** Find and decode a GS1 Aztec Code in a grayscale image. */
+  static decodeImage(image: ImageView): Decoded {
+    return decodeGs1AztecImage(image);
   }
 }
 

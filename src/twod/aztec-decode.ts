@@ -19,6 +19,15 @@ import {
 } from "../common/decode.js";
 import { Field, correct } from "../common/reed-solomon.js";
 import { WORD_SIZE, totalBitsInLayer } from "./aztec.js";
+import {
+  Binary,
+  type ImageView,
+  LocalThreshold,
+  Outcome,
+  attempt,
+  toIndex,
+} from "../common/scan.js";
+import { detectAztec } from "./aztec-detect.js";
 
 const GS = 0x1d;
 
@@ -354,6 +363,112 @@ export function decodeAztec(input: DecodeInput): Decoded {
  */
 export function decodeGs1Aztec(input: DecodeInput): Decoded {
   const d = decodeAztec(input);
+  if (d.identifier !== "]z1" && d.identifier !== "]z4") throw DecodeError.notFound();
+  return d;
+}
+
+// ---- Images ----
+
+/**
+ * Finds the bull's-eye centre on a line of `runs` starting at `origin`: 7
+ * runs of about equal width, light, dark, light, dark (the centre module),
+ * light, dark, light. Returns the centre and the module size of the candidate
+ * closest to `near`.
+ */
+function bullsEye(
+  runs: readonly number[],
+  origin: number,
+  near: number,
+): [number, number] | undefined {
+  let best: [number, number] | undefined;
+  const starts: number[] = [];
+  let pos = origin;
+  for (const r of runs) {
+    starts.push(pos);
+    pos += r;
+  }
+  for (let i = 1; i < Math.max(runs.length - 6, 0); i += 2) {
+    const w = runs.slice(i, i + 7);
+    const mean = w.reduce((a, b) => a + b, 0) / 7;
+    if (w.some((r) => r < 0.5 * mean || r > 1.5 * mean)) continue;
+    // Edge to similar edge over 6 modules, and the middle of the dark rings
+    // at distance 2, so a threshold that thickens bars cancels out.
+    const module = (starts[i + 6] - starts[i]) / 6;
+    const centre = (starts[i + 1] + starts[i + 6]) / 2;
+    if (!best || Math.abs(centre - near) < Math.abs(best[0] - near)) best = [centre, module];
+  }
+  return best;
+}
+
+/**
+ * In full-range symbols the centre row and column are reference grid lines
+ * that alternate one module at a time from edge to edge, which measures the
+ * module size over the whole symbol. Returns that size when `runs` look like
+ * such a line, else `m`.
+ */
+function gridLineModule(runs: readonly number[], m: number): number {
+  const span = runs.reduce((a, b) => a + b, 0);
+  const line = span / Math.max(runs.length, 1);
+  const even = runs.every((r) => r > 0.5 * line && r < 1.5 * line);
+  return runs.length > 15 && even && Math.abs(line - m) < 0.25 * m ? line : m;
+}
+
+/**
+ * Reads an Aztec Code from a pure image: the bull's-eye gives the centre and
+ * module size, and a square grid around it goes to the module decoder, which
+ * reads the size from the mode message.
+ */
+function decodeAztecPure(img: ImageView): Decoded {
+  const bin = Binary.global(img);
+  const bb = bin.boundingBox();
+  if (!bb) throw DecodeError.notFound();
+  const midX = (bb.left + bb.right) / 2;
+  const midY = (bb.top + bb.bottom) / 2;
+  const fail = () => DecodeError.notFound();
+  let [runs, o] = bin.rowRuns(toIndex(midY), bb.left, bb.right);
+  const e1 = bullsEye(runs, o, midX);
+  if (!e1) throw fail();
+  [runs, o] = bin.colRuns(toIndex(e1[0]), bb.top, bb.bottom);
+  const e2 = bullsEye(runs, o, midY);
+  if (!e2) throw fail();
+  const cy = e2[0];
+  [runs, o] = bin.rowRuns(toIndex(cy), bb.left, bb.right);
+  const e3 = bullsEye(runs, o, e1[0]);
+  if (!e3) throw fail();
+  const cx = e3[0];
+  const mx = gridLineModule(runs, e3[1]);
+  [runs] = bin.colRuns(toIndex(cx), bb.top, bb.bottom);
+  const my = gridLineModule(runs, e2[1]);
+  const reach = Math.max(0, cx - bb.left, bb.right + 1 - cx, cy - bb.top, bb.bottom + 1 - cy);
+  const half = toIndex(reach / Math.min(mx, my)) + 2;
+  const size = 2 * half + 1;
+  if (size > 161) throw DecodeError.notFound();
+  const grid = bin.sample(cx - (half + 0.5) * mx, cy - (half + 0.5) * my, mx, my, size, size);
+  return decodeAztecModules(grid);
+}
+
+/**
+ * A pure image first, then detection with a global threshold, a local one,
+ * and a local one on the negated image.
+ */
+export function readAztec(img: ImageView): Decoded {
+  const out = new Outcome();
+  const pure = attempt(() => decodeAztecPure(img));
+  if (!(pure instanceof DecodeError)) return pure;
+  out.error = pure;
+  const global = Binary.global(img);
+  const d = out.keep(attempt(() => detectAztec(global)));
+  if (d) return d;
+  for (const negated of [false, true]) {
+    const bin = Binary.local(img, new LocalThreshold(img, negated));
+    const r = out.keep(attempt(() => detectAztec(bin)));
+    if (r) return r;
+  }
+  throw out.error;
+}
+
+export function decodeGs1AztecImage(img: ImageView): Decoded {
+  const d = readAztec(img);
   if (d.identifier !== "]z1" && d.identifier !== "]z4") throw DecodeError.notFound();
   return d;
 }
