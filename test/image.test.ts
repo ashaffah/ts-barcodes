@@ -92,3 +92,35 @@ test("an image without a symbol throws NotFound", () => {
     (e: unknown) => e instanceof lib.DecodeError && e.kind === "NotFound",
   );
 });
+
+// A logo whose dots were removed, as QR styling tools do: the dark modules under
+// it are light at their centre, but the logo's ink covers the left third of each.
+test("QrCode reads modules hidden under a logo whose ink covers part of them", () => {
+  const scale = 12;
+  const quiet = 4;
+  const input = "HIDDEN UNDER INK";
+  const bc = lib.QrCode.encode(input);
+  const modules = (bc.data as lib.MatrixBarcode).modules;
+  const hidden: [number, number][] = [];
+  for (let y = 9; y <= 15; y++) {
+    for (let x = 7; x <= 17; x++) {
+      if (modules[y][x]) hidden.push([x, y]);
+      modules[y][x] = false;
+    }
+  }
+  assert.throws(
+    () => lib.QrCode.decode(bc),
+    (e: unknown) => e instanceof lib.DecodeError && e.kind === "TooManyErrors",
+    "the hidden modules must be beyond what error correction repairs",
+  );
+
+  const image = render(bc, scale, quiet);
+  for (const [mx, my] of hidden) {
+    const x0 = (mx + quiet) * scale;
+    const y0 = (my + quiet) * scale;
+    for (let y = y0; y < y0 + scale; y++) {
+      (image.data as Uint8Array).fill(0, y * image.width + x0, y * image.width + x0 + scale / 3);
+    }
+  }
+  assert.equal(lib.QrCode.decodeImage(image).text, input);
+});

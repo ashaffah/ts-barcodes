@@ -1,6 +1,6 @@
 {
   "name": "@ashaffah/barcodes",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Universal bar/QR code library for TypeScript & JavaScript: encoders and decoders (modules and images), zero dependencies, works in browser, Node and Deno.",
   "type": "module",
   "main": "./dist/index.cjs",

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.1] - 2026-12-09
+
+### Fixed
+
+- QR Code image decoding reads symbols whose logo hides more modules than error
+  correction repairs, when the logo's ink still covers part of those modules
+  (QR styling tools that hide the dots under the logo make these). When the data
+  of the best located symbol has too many errors at the module centres, it is
+  sampled again at 8 positions a quarter module off-centre. Reed-Solomon still
+  checks each result. Symbols that read at the centres are not affected. Same
+  change as in the Rust crate `barcodes`.
+
 ## [0.2.0] - 2026-12-03
 
 A port of the Rust crate `barcodes` 0.3.0: its new encoders, its decoders and
