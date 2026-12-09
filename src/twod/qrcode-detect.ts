@@ -26,6 +26,20 @@ import { decodeQrGrid } from "./qrcode-decode.js";
 
 const FINDER = [1, 1, 3, 1, 1];
 const MAX_FINDERS = 32;
+/**
+ * Sample positions, in modules from the centre, tried when the data of a
+ * symbol has too many errors at the centres.
+ */
+const DAMAGED_SAMPLE_OFFSETS: readonly (readonly [number, number])[] = [
+  [-0.25, 0],
+  [0.25, 0],
+  [0, -0.25],
+  [0, 0.25],
+  [-0.25, -0.25],
+  [0.25, -0.25],
+  [-0.25, 0.25],
+  [0.25, 0.25],
+];
 
 interface Finder {
   x: number;
@@ -200,7 +214,8 @@ function moduleBetween(bin: Binary, a: Point, b: Point): number | undefined {
  * with `dim` modules per side. The fourth corner is the bottom-right
  * alignment pattern: each candidate near its expected place is tried, nearest
  * first, then the corner of the parallelogram (exact for a symbol seen
- * head-on).
+ * head-on). With `retryDamaged`, data with too many errors is sampled again
+ * off-centre.
  */
 function sampleAndDecode(
   bin: Binary,
@@ -209,6 +224,7 @@ function sampleAndDecode(
   bl: Point,
   module: number,
   dim: number,
+  retryDamaged: boolean,
 ): Decoded {
   const d = dim;
   const brGuess: Point = [tr[0] - tl[0] + bl[0], tr[1] - tl[1] + bl[1]];
@@ -237,6 +253,8 @@ function sampleAndDecode(
     }
   }
   let error = DecodeError.notFound();
+  // The first mapping whose format information read but whose data did not correct.
+  let damaged: Perspective | undefined;
   for (const [br, brMod] of corners) {
     const t = Perspective.quadToQuad(
       [
@@ -251,7 +269,18 @@ function sampleAndDecode(
     const grid = bin.sampleMapped(t, dim, dim);
     const r = attempt(() => decodeQrGrid((x, y) => grid[y][x], dim));
     if (!(r instanceof DecodeError)) return r;
+    if (retryDamaged && r.kind === "TooManyErrors" && !damaged) damaged = t;
     error = r;
+  }
+  // Dark modules hidden under a logo read light at their centre, but the logo's own ink
+  // can cover part of them. Off-centre samples then read some of them dark, which can
+  // bring the errors back within what Reed-Solomon corrects; it still checks the result.
+  if (damaged) {
+    for (const offset of DAMAGED_SAMPLE_OFFSETS) {
+      const grid = bin.sampleMapped(damaged, dim, dim, offset);
+      const r = attempt(() => decodeQrGrid((x, y) => grid[y][x], dim));
+      if (!(r instanceof DecodeError)) return r;
+    }
   }
   throw error;
 }
@@ -287,7 +316,7 @@ export function detectQr(bin: Binary): Decoded {
     }
   }
   triples.sort((x, y) => x[0] - y[0]);
-  for (const [, ia, ib, ic] of triples.slice(0, 6)) {
+  for (const [i, [, ia, ib, ic]] of triples.slice(0, 6).entries()) {
     const p = [f[ia], f[ib], f[ic]];
     const pt = (i: number): Point => [p[i].x, p[i].y];
     // The top-left finder is opposite the longest side.
@@ -315,9 +344,15 @@ export function detectQr(bin: Binary): Decoded {
     const est = round(modules) + 7;
     // Dimensions are 4v + 17; try the nearest ones.
     const v = round((est - 17) / 4);
-    for (const ver of [v, v + 1, Math.max(v - 1, 0)]) {
+    for (const [j, ver] of [v, v + 1, Math.max(v - 1, 0)].entries()) {
       if (ver < 1 || ver > 40) continue;
-      const d = out.keep(attempt(() => sampleAndDecode(bin, tl, tr, bl, module, 4 * ver + 17)));
+      // Off-centre sampling only for the best fitting triple at its estimated size:
+      // the other candidates are mostly wrong, and retrying each of them doubled the
+      // time spent on unreadable images.
+      const retryDamaged = i === 0 && j === 0;
+      const d = out.keep(
+        attempt(() => sampleAndDecode(bin, tl, tr, bl, module, 4 * ver + 17, retryDamaged)),
+      );
       if (d) return d;
     }
   }

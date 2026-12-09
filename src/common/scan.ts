@@ -382,14 +382,21 @@ export class Binary {
 
   /**
    * Samples a `cols` × `rows` module grid through `t`, which maps module
-   * coordinates (the grid's top left corner at (0, 0)) to pixels.
+   * coordinates (the grid's top left corner at (0, 0)) to pixels, at
+   * `offset` (in modules) from the module centres.
    */
-  sampleMapped(t: Perspective, cols: number, rows: number): boolean[][] {
+  sampleMapped(
+    t: Perspective,
+    cols: number,
+    rows: number,
+    offset: readonly [number, number] = [0, 0],
+  ): boolean[][] {
+    const [ox, oy] = [offset[0] + 0.5, offset[1] + 0.5];
     const grid: boolean[][] = [];
     for (let r = 0; r < rows; r++) {
       const row: boolean[] = [];
       for (let c = 0; c < cols; c++) {
-        const [x, y] = t.map(c + 0.5, r + 0.5);
+        const [x, y] = t.map(c + ox, r + oy);
         row.push(this.darkAt(x, y));
       }
       grid.push(row);
