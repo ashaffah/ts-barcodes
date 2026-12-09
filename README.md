@@ -3,7 +3,7 @@
 A universal bar/QR code library for TypeScript and JavaScript: encoders and
 decoders for 28 symbologies, GS1 variants included. Zero runtime dependencies,
 works in the browser, Node and Deno. A port of the Rust
-[`barcodes`](https://crates.io/crates/barcodes) crate 0.3.0.
+[`barcodes`](https://crates.io/crates/barcodes) crate 0.3.1.
 
 ## Features
 
